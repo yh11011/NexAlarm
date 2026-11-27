@@ -239,7 +239,11 @@ class AlarmReceiver : BroadcastReceiver() {
                 } else {
                     val deletedAt = System.currentTimeMillis()
                     alarmDao.update(alarm.copy(isEnabled = false, isDeleted = true, updatedAt = deletedAt))
-                    val syncResult = AlarmSyncRepository.sync(token, alarmDao.getAllAlarmsList())
+                    val syncResult = AlarmSyncRepository.sync(
+                        token = token,
+                        localAlarms = alarmDao.getAllAlarmsList(),
+                        deletedClientIds = listOf(alarm.clientId to deletedAt)
+                    )
                     if (syncResult.isSuccess) {
                         repo.deleteById(alarm.id)
                     }
@@ -247,6 +251,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 Log.d("AlarmReceiver", "Deleted one-time alarm ${alarm.id} after ringing")
             }
         }
+        com.nexalarm.app.data.AiDeviceRepository.enqueue(context)
     }
 
     // ── Snooze count helpers ──────────────────────────────────────────────────

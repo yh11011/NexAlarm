@@ -5,10 +5,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.nexalarm.app.data.database.NexAlarmDatabase
 import com.nexalarm.app.data.model.AlarmEntity
+import com.nexalarm.app.data.AlarmSyncRepository
 import com.nexalarm.app.data.SettingsManager
 import com.nexalarm.app.data.repository.AlarmRepository
 import com.nexalarm.app.util.AlarmScheduler
-import com.nexalarm.app.util.AlarmSyncHelper
 import com.nexalarm.app.util.FeatureFlags
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 
 /**
  * 鬧鐘 ViewModel
@@ -31,11 +32,33 @@ class AlarmViewModel(application: Application) : AndroidViewModel(application) {
     private val scheduler = AlarmScheduler(application)
     private val settings = SettingsManager(application)
 
-    // 使用 AlarmSyncHelper 處理雲端同步邏輯
-    private val syncHelper = AlarmSyncHelper(viewModelScope, settings, alarmDao, scheduler)
-
     /** 有操作時立即觸發與伺服器同步（僅在已登入時執行） */
-    private fun triggerSync() = syncHelper.triggerSync()
+    private fun triggerSync() {
+        val token = settings.authToken ?: return
+        com.nexalarm.app.data.AiDeviceRepository.enqueue(getApplication())
+        viewModelScope.launch {
+            // getAllAlarmsList() 包含軟刪除（is_deleted=true）的鬧鐘，
+            // 同步時會帶 is_deleted:true 送至伺服器；伺服器確認後 applyServerAlarms 會硬刪
+            val localAlarms = alarmDao.getAllAlarmsList()
+            AlarmSyncRepository.sync(token, localAlarms)
+                .onSuccess { serverAlarms ->
+                    applyServerAlarms(serverAlarms)
+                }
+                .onFailure { e ->
+                    // Token 過期（401）：自動清除登入狀態，下次操作或開啟帳號頁時提示重新登入
+                    if (e.message?.contains("401") == true || e.message?.contains("Unauthorized") == true) {
+                        settings.clearAuth()
+                    }
+                }
+        }
+    }
+
+    private suspend fun applyServerAlarms(serverAlarms: List<com.nexalarm.app.data.ServerAlarm>) {
+        com.nexalarm.app.data.AiDeviceRepository.syncMutex.withLock {
+            val applier = com.nexalarm.app.data.AlarmSyncApplier(getApplication())
+            for (remote in serverAlarms) applier.apply(remote)
+        }
+    }
 
     /** 新增鬧鐘超過免費版上限時觸發（UI 可收集並顯示升級提示） */
     private val _alarmLimitError = MutableSharedFlow<Unit>()
@@ -60,7 +83,7 @@ class AlarmViewModel(application: Application) : AndroidViewModel(application) {
     // 下一個要響的鬧鐘（StateFlow，自動隨 allAlarms 更新，UI 可直接 collectAsState）
     val nextAlarm: StateFlow<AlarmEntity?> = _allAlarms
         .map { alarms ->
-            alarms.filter { it.isEnabled }
+            alarms.filter { it.isEnabled && scheduler.getNextTriggerTime(it) > System.currentTimeMillis() }
                   .minByOrNull { scheduler.getNextTriggerTime(it) }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

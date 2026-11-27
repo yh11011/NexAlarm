@@ -42,6 +42,7 @@ fun HomeScreen(
     val scheduler = AlarmScheduler(context)
 
     val enabledAlarms = ScheduleGroupPlanner.activeAlarms(alarms, groups)
+        .filter { scheduler.getNextTriggerTime(it) > System.currentTimeMillis() }
     val nextAlarm = enabledAlarms.minByOrNull { scheduler.getNextTriggerTime(it) }
     val timeUntil = nextAlarm?.let { scheduler.getTimeUntilText(it, isAppEnglish) } ?: ""
     val reliabilityState = AlarmReliabilityChecker.evaluate(context)

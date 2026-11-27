@@ -21,8 +21,8 @@ android {
         // Version management: Update both versionCode and versionName together
         // versionCode must be incremented for each release (integer, monotonic increase)
         // versionName should follow Semantic Versioning: MAJOR.MINOR.PATCH[-SUFFIX]
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = System.getenv("NEXALARM_VERSION_CODE")?.toIntOrNull() ?: 3
+        versionName = System.getenv("NEXALARM_VERSION_NAME") ?: "1.1.0-beta.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -67,6 +67,8 @@ android {
             isDebuggable = false
         }
     }
+
+    sourceSets.getByName("androidTest").assets.srcDir("$projectDir/schemas")
 
     // Room schema 匯出路徑（用於追蹤資料庫遷移歷史）
     ksp {
@@ -126,6 +128,7 @@ dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.crashlytics)
     implementation(libs.firebase.analytics)
+    implementation("com.google.firebase:firebase-messaging")
 
     // LeakCanary for memory leak detection (debug only)
     debugImplementation(libs.leakcanary.android)
@@ -154,4 +157,5 @@ dependencies {
     androidTestImplementation(libs.coroutines.test)
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
+    androidTestImplementation("androidx.room:room-testing:2.6.1")
 }

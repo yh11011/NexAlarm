@@ -90,6 +90,7 @@ fun AlarmCard(
     }
 }
 fun formatRepeatDays(alarm: AlarmEntity): String {
+    alarm.scheduledDate?.let { return it }
     val days = alarm.repeatDays
     if (days.isEmpty()) return S.once
     val sortedDays = days.sorted()

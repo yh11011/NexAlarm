@@ -47,6 +47,7 @@ fun AlarmEditScreen(
 }
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 private fun AlarmEditContent(
     alarm: AlarmEntity?,
     isEditing: Boolean,
@@ -60,6 +61,9 @@ private fun AlarmEditContent(
     val now = remember { Calendar.getInstance() }
     var hour by remember { mutableIntStateOf(alarm?.hour ?: now.get(Calendar.HOUR_OF_DAY)) }
     var minute by remember { mutableIntStateOf(alarm?.minute ?: now.get(Calendar.MINUTE)) }
+    var scheduledDate by remember { mutableStateOf(alarm?.scheduledDate) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var dateError by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf(alarm?.title ?: "") }
     val startsInGroup = alarm?.folderId != null || defaultFolderId != null
     var isRecurring by remember { mutableStateOf(alarm?.isRecurring ?: startsInGroup) }
@@ -99,6 +103,27 @@ private fun AlarmEditContent(
         }
     }
 
+    if (showDatePicker) {
+        val state = rememberDatePickerState(initialSelectedDateMillis = scheduledDate?.let {
+            java.time.LocalDate.parse(it).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+        })
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let {
+                        scheduledDate = java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneOffset.UTC).toLocalDate().toString()
+                        repeatDays = emptyList()
+                        isRecurring = false
+                        dateError = false
+                    }
+                    showDatePicker = false
+                }, enabled = state.selectedDateMillis != null) { Text(S.confirm) }
+            },
+            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text(S.cancel) } }
+        ) { DatePicker(state = state) }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
             // 頂部導航列
@@ -123,13 +148,14 @@ private fun AlarmEditContent(
                     modifier = Modifier.weight(1f)
                 )
                 TextButton(onClick = {
-                    onSave(
-                        AlarmEntity(
+                    val candidate = AlarmEntity(
                             id = alarm?.id ?: 0,
                             hour = hour,
                             minute = minute,
                             title = title,
                             isEnabled = if (selectedFolderId != null) true else alarm?.isEnabled ?: true,
+                            scheduledDate = scheduledDate,
+                            timePolicy = alarm?.timePolicy ?: "device_local",
                             isRecurring = if (selectedFolderId != null) true else isRecurring,
                             repeatDays = if (isRecurring) repeatDays else emptyList(),
                             folderId = selectedFolderId,
@@ -145,7 +171,12 @@ private fun AlarmEditContent(
                             updatedAt = alarm?.updatedAt ?: System.currentTimeMillis(),
                             isDeleted = alarm?.isDeleted ?: false
                         )
-                    )
+                    if (candidate.isEnabled && com.nexalarm.app.util.AlarmTimeCalculator.nextTrigger(candidate) <= System.currentTimeMillis()) {
+                        dateError = true
+                    } else {
+                        dateError = false
+                        onSave(candidate)
+                    }
                 }) {
                     Text(S.save, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = PrimaryBlue)
                 }
@@ -280,6 +311,13 @@ private fun AlarmEditContent(
 
                 // 行程群組可包含每週班表、課表與多段行程。
                 Spacer(modifier = Modifier.height(14.dp))
+                if (selectedFolderId == null) {
+                    EditRow(S.alarmDate, scheduledDate ?: S.nextOccurrence, true) { showDatePicker = true }
+                    if (scheduledDate != null) {
+                        TextButton(onClick = { scheduledDate = null; dateError = false }) { Text(S.clearDate) }
+                    }
+                    if (dateError) Text(S.datePassed, color = DangerRed, modifier = Modifier.padding(horizontal = 16.dp))
+                }
                 EditLabel(S.repeatDaysLabel)
                 Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -294,6 +332,7 @@ private fun AlarmEditContent(
                                     .clip(RoundedCornerShape(NexCornerRadius.compact))
                                     .background(if (sel) AccentDim else DarkSurface)
                                     .clickable {
+                                        scheduledDate = null
                                         repeatDays = if (day in repeatDays) repeatDays - day else repeatDays + day
                                         isRecurring = repeatDays.isNotEmpty()
                                     }

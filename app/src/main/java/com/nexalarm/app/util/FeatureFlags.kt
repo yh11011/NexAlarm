@@ -10,7 +10,8 @@ package com.nexalarm.app.util
  *
  * 付費版（重度使用者）：
  *   - 無限鬧鐘 + 無限資料夾
- *   - 雲端同步
+ *   - 完整雲端備份與還原、Codex／ChatGPT AI 整合
+ *   - 優先客服支援
  */
 object FeatureFlags {
     var isPremium: Boolean = false
