@@ -32,7 +32,7 @@ fun ThemeStyleCard(settingsManager: com.nexalarm.app.data.SettingsManager) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .nexGlassSurface(16.dp)
+            .nexGlassSurface(NexCornerRadius.card)
             .padding(16.dp)
     ) {
         Row(
@@ -66,12 +66,12 @@ private fun ThemeModeRow(theme: AppTheme, selected: Boolean) {
     val colors = theme.colors()
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(NexCornerRadius.control))
             .background(if (selected) PrimaryBlue.copy(alpha = 0.12f) else DarkCard)
             .border(
                 width = if (selected) 1.5.dp else 1.dp,
                 color = if (selected) PrimaryBlue else DarkBorder,
-                shape = RoundedCornerShape(8.dp)
+                shape = RoundedCornerShape(NexCornerRadius.control)
             )
             .semantics {
                 role = Role.RadioButton
@@ -85,7 +85,7 @@ private fun ThemeModeRow(theme: AppTheme, selected: Boolean) {
         Box(
             modifier = Modifier
                 .size(68.dp, 46.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(NexCornerRadius.compact))
                 .background(colors.background)
         ) {
             Row(modifier = Modifier.fillMaxSize()) {

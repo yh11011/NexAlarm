@@ -1,0 +1,145 @@
+package com.nexalarm.app.service
+
+import android.app.Notification
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import com.nexalarm.app.MainActivity
+import com.nexalarm.app.R
+import com.nexalarm.app.util.NotificationHelper
+
+class StopwatchLiveActivityService : Service() {
+
+    companion object {
+        const val ACTION_SYNC = "com.nexalarm.app.stopwatch.SYNC"
+        const val ACTION_TOGGLE = "com.nexalarm.app.stopwatch.TOGGLE"
+        const val ACTION_LAP = "com.nexalarm.app.stopwatch.LAP"
+        const val ACTION_RESET = "com.nexalarm.app.stopwatch.RESET"
+        private const val NOTIFICATION_ID = 2201
+
+        fun sync(context: Context) {
+            context.startForegroundService(Intent(context, StopwatchLiveActivityService::class.java).setAction(ACTION_SYNC))
+        }
+    }
+
+    private val prefs by lazy { getSharedPreferences("stopwatch_state", Context.MODE_PRIVATE) }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_TOGGLE -> toggle()
+            ACTION_LAP -> lap()
+            ACTION_RESET -> resetAndStop()
+        }
+        if (intent?.action != ACTION_RESET) refresh()
+        return START_STICKY
+    }
+
+    private fun elapsed(): Long {
+        val accumulated = prefs.getLong("accumulatedTime", 0L)
+        val startedAt = prefs.getLong("startedAt", 0L)
+        return if (prefs.getBoolean("isRunning", false) && startedAt > 0L) {
+            TimeActivityMath.elapsedMillis(accumulated, startedAt, System.currentTimeMillis())
+        } else accumulated
+    }
+
+    private fun toggle() {
+        val value = elapsed()
+        val running = prefs.getBoolean("isRunning", false)
+        prefs.edit()
+            .putBoolean("isRunning", !running)
+            .putLong("accumulatedTime", value)
+            .putLong("startedAt", if (running) 0L else System.currentTimeMillis())
+            .apply()
+        broadcastState()
+    }
+
+    private fun lap() {
+        if (!prefs.getBoolean("isRunning", false)) return
+        val laps = prefs.getString("laps", "").orEmpty()
+            .split(',')
+            .mapNotNull(String::toLongOrNull)
+        val lap = TimeActivityMath.currentLapMillis(elapsed(), laps)
+        prefs.edit().putString("laps", (listOf(lap) + laps).joinToString(",")).apply()
+        broadcastState()
+    }
+
+    private fun resetAndStop() {
+        prefs.edit().clear().apply()
+        broadcastState()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun refresh() {
+        val value = elapsed()
+        val running = prefs.getBoolean("isRunning", false)
+        if (!running && value == 0L) {
+            stopSelf()
+            return
+        }
+        ServiceCompat.startForeground(
+            this,
+            NOTIFICATION_ID,
+            notification(value, running),
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            } else 0,
+        )
+    }
+
+    private fun notification(elapsed: Long, running: Boolean): Notification {
+        val open = PendingIntent.getActivity(
+            this,
+            2200,
+            Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_TAB, TimeActivityContract.KIND_STOPWATCH),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val toggle = action(2201, ACTION_TOGGLE)
+        val lap = action(2202, ACTION_LAP)
+        val reset = action(2203, ACTION_RESET)
+        return NotificationCompat.Builder(this, NotificationHelper.CHANNEL_ID_STOPWATCH)
+            .setSmallIcon(R.drawable.ic_alarm)
+            .setContentTitle("碼錶")
+            .setContentText(if (running) "計時中" else "已暫停 · ${format(elapsed)}")
+            .setContentIntent(open)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
+            .setWhen(System.currentTimeMillis() - elapsed)
+            .setUsesChronometer(running)
+            .setShowWhen(running)
+            .setRequestPromotedOngoing(true)
+            .addAction(0, if (running) "暫停" else "繼續", toggle)
+            .apply { if (running) addAction(0, "分圈", lap) }
+            .addAction(0, "停止", reset)
+            .build()
+    }
+
+    private fun action(requestCode: Int, action: String) = PendingIntent.getService(
+        this,
+        requestCode,
+        Intent(this, StopwatchLiveActivityService::class.java).setAction(action),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    private fun broadcastState() {
+        sendBroadcast(
+            Intent(TimeActivityContract.ACTION_STATE_CHANGED)
+                .setPackage(packageName)
+                .putExtra(TimeActivityContract.EXTRA_KIND, TimeActivityContract.KIND_STOPWATCH),
+        )
+    }
+
+    private fun format(ms: Long): String {
+        val totalSeconds = ms / 1000L
+        return "%02d:%02d:%02d".format(totalSeconds / 3600, (totalSeconds / 60) % 60, totalSeconds % 60)
+    }
+}

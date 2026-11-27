@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nexalarm.app.ui.theme.AccentDim
+import com.nexalarm.app.ui.theme.NexCornerRadius
 import com.nexalarm.app.ui.theme.S
 import com.nexalarm.app.ui.theme.SecondaryBlue
 import com.nexalarm.app.ui.theme.TextPrimary
@@ -61,7 +62,7 @@ fun PagerBottomBar(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .nexGlassSurface(28.dp, elevated = true)
+                .nexGlassSurface(NexCornerRadius.panel, elevated = true)
                 .padding(6.dp)
         ) {
             // Tab items
@@ -77,7 +78,7 @@ fun PagerBottomBar(
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(NexCornerRadius.compact))
                             .background(if (selected) AccentDim else androidx.compose.ui.graphics.Color.Transparent)
                             .clickable(
                                 indication = null,

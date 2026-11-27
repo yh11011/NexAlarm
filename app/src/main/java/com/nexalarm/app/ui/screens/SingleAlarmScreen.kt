@@ -107,7 +107,7 @@ fun EmptyState(emoji: String, title: String, subtitle: String) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .nexGlassSurface(24.dp, elevated = true)
+                .nexGlassSurface(NexCornerRadius.card, elevated = true)
                 .padding(horizontal = 28.dp, vertical = 30.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {

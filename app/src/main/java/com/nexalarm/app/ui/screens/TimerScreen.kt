@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nexalarm.app.ui.components.NexTopBar
 import com.nexalarm.app.ui.components.WheelPicker
+import com.nexalarm.app.ui.components.rememberNotificationPermissionAction
 import com.nexalarm.app.ui.theme.*
 import com.nexalarm.app.viewmodel.TimerViewModel
 import kotlin.math.cos
@@ -60,6 +61,7 @@ fun TimerScreen(
     val isFinished by viewModel.isFinished.collectAsState()
 
     val isSetup = !isRunning && remainingSec == totalSec && !isFinished
+    val toggleWithPermission = rememberNotificationPermissionAction { viewModel.toggle() }
 
     val context = LocalContext.current
     LaunchedEffect(isFinished) {
@@ -94,7 +96,7 @@ fun TimerScreen(
                     onStart = { hours, minutes, seconds ->
                         val total = hours * 3600 + minutes * 60 + seconds
                         if (total > 0) viewModel.setDuration(total)
-                        viewModel.toggle()
+                        toggleWithPermission()
                     },
                     onPresetSelected = { seconds -> viewModel.setDuration(seconds) }
                 )
@@ -104,7 +106,7 @@ fun TimerScreen(
                     remainingSec = remainingSec,
                     isRunning = isRunning,
                     isFinished = isFinished,
-                    onToggle = { viewModel.toggle() },
+                    onToggle = toggleWithPermission,
                     onReset = { viewModel.reset() },
                     onEditDuration = { viewModel.setDuration(it) },
                     onAddOneMinute = { viewModel.addOneMinute() }
@@ -190,7 +192,7 @@ private fun TimerSetupContent(
                     listOf(1 to 60, 5 to 300, 10 to 600, 30 to 1800, 60 to 3600).forEach { (mins, seconds) ->
                         Box(
                             modifier = Modifier
-                                .nexGlassSurface(20.dp)
+                                .nexGlassSurface(NexCornerRadius.control)
                                 .clickable { onPresetSelected(seconds) }
                                 .padding(horizontal = 16.dp, vertical = 7.dp)
                         ) {
@@ -219,7 +221,7 @@ private fun TimerSetupContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(60.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(NexCornerRadius.control))
                     .background(PrimaryBlue)
                     .clickable { onStart(selectedHour, selectedMinute, selectedSecond) },
                 contentAlignment = Alignment.Center
@@ -354,7 +356,7 @@ private fun TimerRunningContent(
             ) {
                 Box(
                     modifier = Modifier
-                        .nexGlassSurface(20.dp)
+                        .nexGlassSurface(NexCornerRadius.control)
                         .clickable { onAddOneMinute() }
                         .padding(horizontal = 24.dp, vertical = 8.dp)
                 ) {

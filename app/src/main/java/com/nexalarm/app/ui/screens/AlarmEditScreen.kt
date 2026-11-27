@@ -42,7 +42,7 @@ fun AlarmEditScreen(
     onBack: () -> Unit,
     onDelete: ((AlarmEntity) -> Unit)? = null
 ) {
-    val isEditing = alarm != null
+    val isEditing = alarm?.id?.let { it > 0 } == true
     key(alarm) { AlarmEditContent(alarm, isEditing, folders, defaultFolderId, onSave, onBack, onDelete) }
 }
 
@@ -161,7 +161,7 @@ private fun AlarmEditContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
-                        .nexGlassSurface(18.dp, elevated = true)
+                        .nexGlassSurface(NexCornerRadius.card, elevated = true)
                         .padding(vertical = 12.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -200,7 +200,7 @@ private fun AlarmEditContent(
                     placeholder = { Text(S.alarmTitleHint, color = TextTertiary) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(NexCornerRadius.control),
                     colors = OutlinedTextFieldDefaults.colors(
                         unfocusedContainerColor = DarkSurface,
                         focusedContainerColor = DarkSurface,
@@ -219,7 +219,7 @@ private fun AlarmEditContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
-                        .nexGlassSurface(18.dp)
+                        .nexGlassSurface(NexCornerRadius.card)
                         .clickable { showFolderPicker = !showFolderPicker }
                 ) {
                     Row(
@@ -249,7 +249,7 @@ private fun AlarmEditContent(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(NexCornerRadius.compact))
                                 .clickable { selectedFolderId = null; showFolderPicker = false }
                                 .padding(vertical = 10.dp)
                         ) {
@@ -264,7 +264,7 @@ private fun AlarmEditContent(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(NexCornerRadius.compact))
                                     .clickable { selectedFolderId = f.id; showFolderPicker = false }
                                     .padding(vertical = 10.dp)
                             ) {
@@ -291,7 +291,7 @@ private fun AlarmEditContent(
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(NexCornerRadius.compact))
                                     .background(if (sel) AccentDim else DarkSurface)
                                     .clickable {
                                         repeatDays = if (day in repeatDays) repeatDays - day else repeatDays + day
@@ -317,7 +317,7 @@ private fun AlarmEditContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
-                        .nexGlassSurface(18.dp)
+                        .nexGlassSurface(NexCornerRadius.card)
                 ) {
                     EditToggleRow(S.snoozeLabel, S.snoozeSubtitle, snoozeEnabled) { snoozeEnabled = it }
                     EditDiv()
@@ -411,7 +411,10 @@ private fun AlarmEditContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp)
-                            .background(DangerRed.copy(alpha = 0.1f), RoundedCornerShape(8.dp))
+                            .background(
+                                DangerRed.copy(alpha = 0.1f),
+                                RoundedCornerShape(NexCornerRadius.control)
+                            )
                             .clickable { onDelete(alarm) }
                             .padding(vertical = 15.dp),
                         contentAlignment = Alignment.Center

@@ -54,7 +54,8 @@ private val allDrawerItems get() = listOf(
 
 @Composable
 fun NexAlarmMainContent(
-    onFirstAlarmCreated: () -> Unit = {}
+    onFirstAlarmCreated: () -> Unit = {},
+    requestedTab: String? = null,
 ) {
     val navController = rememberNavController()
     val alarmViewModel: AlarmViewModel = viewModel()
@@ -112,6 +113,18 @@ fun NexAlarmMainContent(
 
     // Pager hoisted here so both bottom nav and drawer can drive it
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { BottomTab.entries.size })
+
+    LaunchedEffect(requestedTab) {
+        val page = when (requestedTab) {
+            "stopwatch" -> 2
+            "timer" -> 3
+            else -> return@LaunchedEffect
+        }
+        if (currentRoute != "tabs") {
+            navController.navigate("tabs") { launchSingleTop = true }
+        }
+        pagerState.scrollToPage(page)
+    }
 
     // Bottom bar shows on tab pager and on drawer-only main screens（登入頁不顯示）
     val showBottomBar = currentRoute == "tabs" || currentRoute in listOf("home", "settings", "account")
@@ -383,7 +396,7 @@ fun NexAlarmMainContent(
                         route = "alarm_edit/{alarmId}?folderId={folderId}",
                         arguments = listOf(
                             navArgument("alarmId") { type = NavType.LongType },
-                            navArgument("folderId") { type = NavType.LongType; defaultValue = -1L }
+                            navArgument("folderId") { type = NavType.LongType; defaultValue = -1L },
                         )
                     ) { backStackEntry ->
                         val alarmId = backStackEntry.arguments?.getLong("alarmId") ?: -1L

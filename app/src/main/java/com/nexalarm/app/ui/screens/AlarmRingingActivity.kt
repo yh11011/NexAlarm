@@ -33,6 +33,7 @@ import com.nexalarm.app.ui.theme.DarkBackground
 import com.nexalarm.app.ui.theme.DarkBorder
 import com.nexalarm.app.ui.theme.DarkCard
 import com.nexalarm.app.ui.theme.NexAlarmTheme
+import com.nexalarm.app.ui.theme.NexCornerRadius
 import com.nexalarm.app.ui.theme.PrimaryBlue
 import com.nexalarm.app.ui.theme.S
 import com.nexalarm.app.ui.theme.TextOnPrimary
@@ -278,7 +279,7 @@ fun AlarmRingingScreen(
                         .padding(horizontal = 36.dp)
                         .fillMaxWidth()
                         .height(72.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(NexCornerRadius.card),
                     color = DarkCard,
                     border = BorderStroke(1.dp, DarkBorder),
                     shadowElevation = 0.dp
@@ -314,7 +315,7 @@ fun AlarmRingingScreen(
                         .padding(horizontal = 36.dp)
                         .fillMaxWidth()
                         .height(56.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(NexCornerRadius.control),
                     color = PrimaryBlue,
                     shadowElevation = 0.dp
                 ) {

@@ -25,7 +25,7 @@ fun MeetingModeCard(settingsManager: SettingsManager) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .nexGlassSurface(16.dp)
+            .nexGlassSurface(NexCornerRadius.card)
             .padding(16.dp)
     ) {
         Row(

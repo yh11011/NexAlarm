@@ -253,6 +253,7 @@ class AlarmService : Service() {
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setOngoing(true)
+            .setRequestPromotedOngoing(true)
             .setAutoCancel(false)
             .setFullScreenIntent(fullScreenPendingIntent, true)
             .apply { if (snoozeEnabled) addAction(0, S.snoozeAction, snoozePendingIntent) }

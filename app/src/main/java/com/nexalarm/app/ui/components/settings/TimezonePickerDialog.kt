@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nexalarm.app.ui.theme.NexCornerRadius
 import com.nexalarm.app.ui.theme.PrimaryBlue
 import com.nexalarm.app.ui.theme.S
 import com.nexalarm.app.ui.theme.TextPrimary
@@ -74,7 +75,7 @@ fun TimezonePickerDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(NexCornerRadius.compact))
                         .clickable(onClick = onReset)
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -93,7 +94,7 @@ fun TimezonePickerDialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(NexCornerRadius.compact))
                                 .background(if (isSelected) PrimaryBlue.copy(alpha = 0.12f) else Color.Transparent)
                                 .clickable { onSelect(tzId) }
                                 .padding(horizontal = 12.dp, vertical = 10.dp),

@@ -163,7 +163,7 @@ fun ChangePasswordDialog(
                     },
                     enabled = !isLoading,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(NexCornerRadius.control),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = PrimaryBlue,
                         contentColor = TextOnPrimary

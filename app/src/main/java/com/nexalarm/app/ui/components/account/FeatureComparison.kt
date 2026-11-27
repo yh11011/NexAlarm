@@ -24,7 +24,7 @@ fun FeatureComparison(isPremium: Boolean) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .nexGlassSurface(20.dp)
+            .nexGlassSurface(NexCornerRadius.card)
             .padding(20.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

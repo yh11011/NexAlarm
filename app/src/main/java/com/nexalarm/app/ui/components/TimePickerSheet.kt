@@ -60,7 +60,10 @@ fun TimePickerSheet(
                 .fillMaxWidth()
                 .background(
                     DarkSurface,
-                    RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+                    RoundedCornerShape(
+                        topStart = NexCornerRadius.card,
+                        topEnd = NexCornerRadius.card
+                    )
                 )
                 .clickable(
                     indication = null,
@@ -130,7 +133,7 @@ fun TimePickerSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(NexCornerRadius.control),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = PrimaryBlue,
                     contentColor = TextOnPrimary

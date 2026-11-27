@@ -30,7 +30,7 @@ fun SettingCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .nexGlassSurface(16.dp)
+            .nexGlassSurface(NexCornerRadius.card)
             .padding(16.dp)
     ) {
         Text(title, fontSize = 14.sp, color = TextSecondary)
@@ -38,7 +38,7 @@ fun SettingCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(DarkCard, RoundedCornerShape(8.dp))
+                .background(DarkCard, RoundedCornerShape(NexCornerRadius.compact))
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -47,7 +47,7 @@ fun SettingCard(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(NexCornerRadius.compact))
                         .background(if (selected) PrimaryBlue else Color.Transparent)
                         .clickable { onSelect(index) }
                         .padding(vertical = 10.dp),

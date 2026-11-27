@@ -130,7 +130,7 @@ fun UpgradeDialog(
                     },
                     enabled = !isValidating && !promoSuccess,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(NexCornerRadius.control),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = PrimaryBlue,
                         contentColor = TextOnPrimary
@@ -142,7 +142,7 @@ fun UpgradeDialog(
                 OutlinedButton(
                     onClick = onPurchase,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(NexCornerRadius.control),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = TextSecondary),
                     border = BorderStroke(1.dp, DarkCard)
                 ) {

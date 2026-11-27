@@ -80,5 +80,19 @@ lint/tmp/
 # Node.js
 node_modules/
 **/node_modules/
-mcp-nexalarm/node_modules/
+
+# Local AI-agent workspace files
+.claude/
+CLAUDE.md
+.superpowers/
+docs/superpowers/
+pet-runs/
+task_plan.md
+progress.md
+
+# Generated local verification artifacts
+.kotlin/
+alarm_test_*.csv
+alarm_test_*.json
+nexalarm_*.db
 

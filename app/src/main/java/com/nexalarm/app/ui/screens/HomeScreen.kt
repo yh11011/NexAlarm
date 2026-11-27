@@ -62,7 +62,7 @@ fun HomeScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .nexGlassSurface(24.dp, elevated = true)
+                    .nexGlassSurface(NexCornerRadius.card, elevated = true)
                     .padding(horizontal = 22.dp, vertical = 22.dp)
             ) {
                 Column {
@@ -137,7 +137,7 @@ fun HomeScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(NexCornerRadius.control))
                     .background(AccentDim)
                     .clickable(onClick = onGoToAlarms)
                     .padding(horizontal = 20.dp, vertical = 16.dp),

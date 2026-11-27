@@ -48,7 +48,7 @@ fun AlarmScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .nexGlassSurface(24.dp)
+                    .nexGlassSurface(NexCornerRadius.card)
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -57,7 +57,7 @@ fun AlarmScreen(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(NexCornerRadius.compact))
                             .background(if (selected) PrimaryBlue else Color.Transparent)
                             .clickable { selectedTab = index }
                             .padding(horizontal = 20.dp, vertical = 9.dp),
@@ -73,21 +73,18 @@ fun AlarmScreen(
                 }
             }
 
-            // Countdown
-            AlarmSummaryPanel(
-                countdown = countdown,
-                alarmCount = filteredAlarms.size,
-                enabledCount = filteredAlarms.count { it.isEnabled }
-            )
-
-            // Alarm list
             if (filteredAlarms.isEmpty()) {
-                val (emoji, title) = when (selectedTab) {
-                    0 -> "🔔" to S.noSingleAlarms
-                    else -> "🔁" to S.noRepeatAlarms
+                val title = when (selectedTab) {
+                    0 -> S.noSingleAlarms
+                    else -> S.noRepeatAlarms
                 }
-                EmptyState(emoji = emoji, title = title, subtitle = S.tapPlusToAdd)
+                AlarmEmptyState(title = title)
             } else {
+                AlarmSummaryPanel(
+                    countdown = countdown,
+                    alarmCount = filteredAlarms.size,
+                    enabledCount = filteredAlarms.count { it.isEnabled }
+                )
                 LazyColumn(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -104,7 +101,34 @@ fun AlarmScreen(
                     item { Spacer(modifier = Modifier.height(90.dp)) }
                 }
             }
+    }
+}
+
+@Composable
+private fun ColumnScope.AlarmEmptyState(title: String) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .weight(1f),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier.offset(y = (-24).dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = title,
+                fontSize = 15.sp,
+                color = TextSecondary
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = S.tapPlusToAdd,
+                fontSize = 13.sp,
+                color = TextTertiary
+            )
         }
+    }
 }
 
 @Composable
@@ -117,7 +141,7 @@ private fun AlarmSummaryPanel(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 10.dp)
-            .nexGlassSurface(24.dp, elevated = true)
+            .nexGlassSurface(NexCornerRadius.card, elevated = true)
             .padding(horizontal = 20.dp, vertical = 18.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {

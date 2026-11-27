@@ -2,6 +2,10 @@ package com.nexalarm.app.viewmodel
 
 import android.app.Application
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
@@ -9,6 +13,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import com.nexalarm.app.service.TimeActivityContract
+import com.nexalarm.app.service.TimerLiveActivityService
 
 class TimerViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -39,7 +45,21 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
 
     private var tickJob: Job? = null
 
+    private val stateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.getStringExtra(TimeActivityContract.EXTRA_KIND) == TimeActivityContract.KIND_TIMER) {
+                reloadFromPreferences()
+            }
+        }
+    }
+
     init {
+        ContextCompat.registerReceiver(
+            application,
+            stateReceiver,
+            IntentFilter(TimeActivityContract.ACTION_STATE_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         val wasRunning = prefs.getBoolean("isRunning", false)
         if (wasRunning && _remainingSeconds.value > 0) {
             startTicking()
@@ -47,6 +67,20 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
             _isFinished.value = true
             prefs.edit().putBoolean("isRunning", false).apply()
         }
+    }
+
+    private fun reloadFromPreferences() {
+        tickJob?.cancel()
+        val saved = prefs.getInt("remainingSec", prefs.getInt("totalSec", 300))
+        val running = prefs.getBoolean("isRunning", false)
+        val startedAt = prefs.getLong("startedAt", 0L)
+        _totalSeconds.value = prefs.getInt("totalSec", 300)
+        _remainingSeconds.value = if (running && startedAt > 0L) {
+            (saved - ((System.currentTimeMillis() - startedAt) / 1000L).toInt()).coerceAtLeast(0)
+        } else saved
+        _isFinished.value = prefs.getBoolean("isFinished", false)
+        _isRunning.value = running && _remainingSeconds.value > 0
+        if (_isRunning.value) startTicking()
     }
 
     fun setDuration(seconds: Int) {
@@ -59,6 +93,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
             .putInt("totalSec", seconds)
             .putInt("remainingSec", seconds)
             .putBoolean("isRunning", false)
+            .putBoolean("isFinished", false)
             .putLong("startedAt", 0L)
             .apply()
     }
@@ -76,6 +111,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
             .putLong("startedAt", System.currentTimeMillis())
             .apply()
         startTicking()
+        TimerLiveActivityService.sync(getApplication())
     }
 
     private fun startTicking() {
@@ -103,6 +139,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
             .putInt("remainingSec", _remainingSeconds.value)
             .putLong("startedAt", 0L)
             .apply()
+        TimerLiveActivityService.sync(getApplication())
     }
 
     fun reset() {
@@ -115,6 +152,10 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
             .putInt("remainingSec", _totalSeconds.value)
             .putLong("startedAt", 0L)
             .apply()
+        getApplication<Application>().startService(
+            Intent(getApplication(), TimerLiveActivityService::class.java)
+                .setAction(TimerLiveActivityService.ACTION_RESET),
+        )
     }
 
     fun addOneMinute() {
@@ -132,5 +173,11 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
                 .putInt("remainingSec", _remainingSeconds.value)
                 .apply()
         }
+        TimerLiveActivityService.sync(getApplication())
+    }
+
+    override fun onCleared() {
+        getApplication<Application>().unregisterReceiver(stateReceiver)
+        super.onCleared()
     }
 }

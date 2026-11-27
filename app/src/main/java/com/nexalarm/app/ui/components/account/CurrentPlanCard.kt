@@ -31,7 +31,7 @@ fun CurrentPlanCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .nexGlassSurface(20.dp, elevated = isPremium)
+            .nexGlassSurface(NexCornerRadius.card, elevated = isPremium)
             .padding(20.dp)
     ) {
         Column {
@@ -101,7 +101,7 @@ private fun ChangePasswordButton(
     androidx.compose.material3.OutlinedButton(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(NexCornerRadius.control),
         colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
             contentColor = TextSecondary
         ),

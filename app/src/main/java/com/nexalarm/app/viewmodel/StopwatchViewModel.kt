@@ -2,6 +2,10 @@ package com.nexalarm.app.viewmodel
 
 import android.app.Application
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
@@ -9,6 +13,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import com.nexalarm.app.service.StopwatchLiveActivityService
+import com.nexalarm.app.service.TimeActivityContract
 
 class StopwatchViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -27,24 +33,52 @@ class StopwatchViewModel(application: Application) : AndroidViewModel(applicatio
     private var startTime = 0L
     private var accumulatedTime = 0L
 
+    private val stateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.getStringExtra(TimeActivityContract.EXTRA_KIND) == TimeActivityContract.KIND_STOPWATCH) {
+                reloadFromPreferences()
+            }
+        }
+    }
+
     init {
+        ContextCompat.registerReceiver(
+            application,
+            stateReceiver,
+            IntentFilter(TimeActivityContract.ACTION_STATE_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         val savedAccumulated = prefs.getLong("accumulatedTime", 0L)
         val startedAt = prefs.getLong("startedAt", 0L)
         val wasRunning = prefs.getBoolean("isRunning", false)
         val lapsStr = prefs.getString("laps", "") ?: ""
 
-        accumulatedTime = if (wasRunning && startedAt > 0L) {
+        accumulatedTime = savedAccumulated
+        startTime = if (wasRunning) startedAt else 0L
+        _elapsedMs.value = if (wasRunning && startedAt > 0L) {
             savedAccumulated + (System.currentTimeMillis() - startedAt)
-        } else {
-            savedAccumulated
-        }
-        _elapsedMs.value = accumulatedTime
+        } else savedAccumulated
 
         if (lapsStr.isNotBlank()) {
             _laps.value = lapsStr.split(",").mapNotNull { it.toLongOrNull() }
         }
 
-        if (wasRunning) startTicking()
+        if (wasRunning) {
+            startTicking()
+        }
+    }
+
+    private fun reloadFromPreferences() {
+        tickJob?.cancel()
+        val saved = prefs.getLong("accumulatedTime", 0L)
+        val startedAt = prefs.getLong("startedAt", 0L)
+        val running = prefs.getBoolean("isRunning", false)
+        accumulatedTime = saved
+        startTime = if (running) startedAt else 0L
+        _elapsedMs.value = if (running && startedAt > 0L) saved + System.currentTimeMillis() - startedAt else saved
+        _isRunning.value = running
+        _laps.value = prefs.getString("laps", "").orEmpty().split(",").mapNotNull(String::toLongOrNull)
+        if (running) startTicking()
     }
 
     fun toggle() {
@@ -60,6 +94,7 @@ class StopwatchViewModel(application: Application) : AndroidViewModel(applicatio
             .putLong("startedAt", startTime)
             .apply()
         startTicking()
+        StopwatchLiveActivityService.sync(getApplication())
     }
 
     private fun startTicking() {
@@ -82,6 +117,7 @@ class StopwatchViewModel(application: Application) : AndroidViewModel(applicatio
             .putLong("accumulatedTime", accumulatedTime)
             .putLong("startedAt", 0L)
             .apply()
+        StopwatchLiveActivityService.sync(getApplication())
     }
 
     fun lap() {
@@ -89,6 +125,7 @@ class StopwatchViewModel(application: Application) : AndroidViewModel(applicatio
         val lapTime = accumulatedTime + (System.currentTimeMillis() - startTime) - _laps.value.sum()
         _laps.value = listOf(lapTime) + _laps.value
         prefs.edit().putString("laps", _laps.value.joinToString(",")).apply()
+        StopwatchLiveActivityService.sync(getApplication())
     }
 
     fun reset() {
@@ -104,5 +141,14 @@ class StopwatchViewModel(application: Application) : AndroidViewModel(applicatio
             .putLong("startedAt", 0L)
             .putString("laps", "")
             .apply()
+        getApplication<Application>().startService(
+            Intent(getApplication(), StopwatchLiveActivityService::class.java)
+                .setAction(StopwatchLiveActivityService.ACTION_RESET),
+        )
+    }
+
+    override fun onCleared() {
+        getApplication<Application>().unregisterReceiver(stateReceiver)
+        super.onCleared()
     }
 }

@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nexalarm.app.ui.components.NexTopBar
+import com.nexalarm.app.ui.components.rememberNotificationPermissionAction
 import com.nexalarm.app.ui.theme.*
 import com.nexalarm.app.viewmodel.StopwatchViewModel
 
@@ -33,6 +34,7 @@ fun StopwatchScreen(
     val elapsedMs by viewModel.elapsedMs.collectAsState()
     val isRunning by viewModel.isRunning.collectAsState()
     val laps by viewModel.laps.collectAsState()
+    val toggleWithPermission = rememberNotificationPermissionAction { viewModel.toggle() }
 
     Column(modifier = Modifier.fillMaxSize()) {
         NexTopBar(title = S.stopwatch, onMenuClick = openMenu)
@@ -48,21 +50,11 @@ fun StopwatchScreen(
                 .padding(horizontal = 18.dp),
             contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .nexGlassSurface(28.dp, elevated = true)
-                    .padding(vertical = if (laps.isEmpty()) 44.dp else 34.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = formatStopwatch(elapsedMs),
-                    fontSize = if (laps.isEmpty()) 72.sp else 64.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextPrimary,
-                    letterSpacing = 0.sp
-                )
-            }
+            StopwatchTimeDisplay(
+                elapsedMs = elapsedMs,
+                hasLaps = laps.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
 
         // Lap list
@@ -120,9 +112,9 @@ fun StopwatchScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(60.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(NexCornerRadius.control))
                         .background(PrimaryBlue)
-                        .clickable { viewModel.toggle() },
+                        .clickable { toggleWithPermission() },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -179,7 +171,7 @@ fun StopwatchScreen(
                     .size(72.dp)
                     .clip(CircleShape)
                     .background(PrimaryBlue)
-                    .clickable { viewModel.toggle() },
+                    .clickable { toggleWithPermission() },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -191,6 +183,26 @@ fun StopwatchScreen(
             }
         }
         }
+    }
+}
+
+@Composable
+internal fun StopwatchTimeDisplay(
+    elapsedMs: Long,
+    hasLaps: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier.padding(vertical = if (hasLaps) 34.dp else 44.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = formatStopwatch(elapsedMs),
+            fontSize = if (hasLaps) 64.sp else 72.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = TextPrimary,
+            letterSpacing = 0.sp,
+        )
     }
 }
 

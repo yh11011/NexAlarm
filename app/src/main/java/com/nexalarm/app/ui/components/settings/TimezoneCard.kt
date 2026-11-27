@@ -35,7 +35,7 @@ fun TimezoneCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .nexGlassSurface(16.dp)
+            .nexGlassSurface(NexCornerRadius.card)
             .clickable(onClick = onClick)
             .padding(16.dp)
     ) {

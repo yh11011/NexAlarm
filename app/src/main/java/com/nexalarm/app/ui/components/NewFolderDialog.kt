@@ -36,7 +36,7 @@ fun NewFolderDialog(
         Column(
             modifier = Modifier
                 .width(310.dp)
-                .nexGlassSurface(22.dp, elevated = true)
+                .nexGlassSurface(NexCornerRadius.card, elevated = true)
                 .padding(horizontal = 20.dp, vertical = 24.dp)
         ) {
             Text(
@@ -62,7 +62,7 @@ fun NewFolderDialog(
                     Box(
                         modifier = Modifier
                             .height(54.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(NexCornerRadius.compact))
                             .background(
                                 if (isSelected) AccentDim else DarkSurface
                             )
@@ -70,7 +70,7 @@ fun NewFolderDialog(
                                 if (isSelected) Modifier.border(
                                     2.dp,
                                     PrimaryBlue,
-                                    RoundedCornerShape(10.dp)
+                                    RoundedCornerShape(NexCornerRadius.compact)
                                 ) else Modifier
                             )
                             .clickable { selectedIconId = option.id },
@@ -101,7 +101,7 @@ fun NewFolderDialog(
                 },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(NexCornerRadius.control),
                 colors = OutlinedTextFieldDefaults.colors(
                     unfocusedContainerColor = DarkSurface,
                     focusedContainerColor = DarkSurface,
@@ -125,7 +125,7 @@ fun NewFolderDialog(
                     modifier = Modifier
                         .weight(1f)
                         .height(44.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(NexCornerRadius.control),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = DarkSurface,
                         contentColor = TextPrimary
@@ -142,7 +142,7 @@ fun NewFolderDialog(
                     modifier = Modifier
                         .weight(1f)
                         .height(44.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(NexCornerRadius.control),
                     enabled = name.isNotBlank(),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = PrimaryBlue,

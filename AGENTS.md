@@ -2,35 +2,38 @@
 
 ## Project Structure & Module Organization
 
-NexAlarm is a Kotlin Android app using Jetpack Compose, Material 3, MVVM, Room, WorkManager, Firebase Crashlytics, and Google Play Billing. Main app code lives in `app/src/main/java/com/nexalarm/app/`: `data/` for Room models, DAOs, repositories, API/auth/sync code; `ui/screens/`, `ui/components/`, and `ui/theme/` for Compose UI; `viewmodel/` for presentation state; `service/`, `receiver/`, `worker/`, and `util/` for alarm runtime behavior. JVM tests are in `app/src/test/`; device/emulator tests are in `app/src/androidTest/`. Android resources are under `app/src/main/res/`, Room schemas under `app/schemas/`, release and setup docs under `docs/` and root Markdown files, and web assets under `website/`.
+NexAlarm is a Kotlin Android module using Jetpack Compose, Room, and Material 3. Production code is in `app/src/main/java/com/nexalarm/app/`: use `data/` for persistence, `ui/` for Compose, `viewmodel/` for state, `service/` and `receiver/` for Android components, and `util/` for helpers. Resources live in `app/src/main/res/`; update `AndroidManifest.xml` with related component changes. JVM tests mirror packages under `app/src/test/`; device and reliability tests are under `app/src/androidTest/`.
 
 ## Build, Test, and Development Commands
 
-Use the Gradle wrapper from the repository root:
+Use the Gradle wrapper from the repository root on Windows:
 
-```bash
-./gradlew assembleDebug              # build a debug APK
-./gradlew installDebug               # install on a connected device/emulator
-./gradlew testDebugUnitTest          # run local JVM unit tests
-./gradlew connectedAndroidTest       # run instrumented tests on a device/emulator
-./gradlew lintDebug                  # run Android lint for debug
-./gradlew clean assembleDebug        # clean and rebuild
+```powershell
+.\gradlew.bat :app:assembleDebug                 # build the debug APK
+.\gradlew.bat :app:lintDebug                     # run Android lint
+.\gradlew.bat :app:testDebugUnitTest             # run JVM unit tests
+.\gradlew.bat :app:installDebug                  # install on a connected device
+.\gradlew.bat :app:connectedDebugAndroidTest     # run instrumented tests
 ```
 
-For direct alarm deep-link checks, use `adb shell am start -a android.intent.action.VIEW -d "nexalarm://add?time=0700&title=Morning"`.
+CI uses JDK 17 and runs lint, unit tests, and a debug build. Run the narrowest relevant command while iterating, then run the first three before review. `connectedDebugAndroidTest` needs an emulator or USB-debuggable device; see `TESTING.md` for the alarm reliability matrix.
 
 ## Coding Style & Naming Conventions
 
-Use Kotlin with Java 17 targets. Follow existing Compose style: PascalCase for composables, screens, entities, ViewModels, and services; camelCase for functions and properties; `UPPER_SNAKE_CASE` only for constants when already used locally. Keep UI state in ViewModels or existing providers, repositories in `data/repository/`, and alarm scheduling/runtime logic out of composables. Preserve bilingual string resources in `res/values/strings.xml` and `res/values-zh-rTW/strings.xml`; avoid hardcoded user-facing text in Kotlin.
+Follow existing Kotlin and Compose patterns: four-space indentation, trailing commas where used nearby, and small functions with explicit names. Use `PascalCase` for classes, composables, and test classes; use `camelCase` for functions, properties, and locals. Name screens with `Screen`, ViewModels with `ViewModel`, and tests `<Subject>Test`. Prefer immutable state and keep UI logic out of receivers, services, and repositories. Android lint is the enforced static-analysis tool.
 
 ## Testing Guidelines
 
-Place fast logic tests in `app/src/test/java/...` with names ending in `Test.kt`. Put Room, alarm reliability, and UI/device workflows in `app/src/androidTest/java/...`. Run `testDebugUnitTest` before small logic changes and `connectedAndroidTest` for alarm, database, receiver, service, or permission behavior. See `TESTING.md` for the 14 alarm reliability scenarios and report collection commands.
+Add focused JUnit tests for scheduler, policy, repository, or UI-state behavior in `app/src/test`; use names like `returnsNextWeekdayForPastOneTimeAlarm`. Put database, UI automation, and real alarm behavior tests in `app/src/androidTest`. Run them on a device when changing alarms, permissions, boot handling, widgets, or notifications. No coverage threshold is configured; add regression coverage for each behavior change.
 
 ## Commit & Pull Request Guidelines
 
-Recent history uses short imperative summaries such as `reduce lint warnings` and `polish launcher resources`, though it is not fully consistent. Prefer concise, lower-case, action-oriented commit subjects that describe the changed behavior. Pull requests should include a focused summary, test commands and results, linked issues when applicable, and screenshots or recordings for visible Compose UI changes. Note permission, manifest, billing, Firebase, or release-version changes explicitly.
+Recent commits use concise imperative subjects, for example `add reliable desktop clock widget` and `reduce lint warnings`. Keep commits focused; do not mix generated APKs, local databases, test reports, or unrelated documentation with source changes. Pull requests should state the user-visible effect, list commands and results, link the issue when available, and include screenshots or device evidence for Compose, widget, or launcher changes. Call out device-only or release-only validation left untested.
 
-## Agent-Specific Instructions
+## Security & Configuration
 
-Respect existing uncommitted work; do not revert unrelated changes. `CLAUDE.md` contains detailed project guidance, including Chinese-language communication expectations for AI assistants. Keep `versionCode` and `versionName` in `app/build.gradle.kts` synchronized for release changes.
+Never commit keys, signing material, or production Firebase credentials. Treat `local.properties` as machine-specific, keep `google-services.json` changes intentional, and carefully review permission, exported-component, deep-link, and exact-alarm changes.
+
+## Native ADB Verification
+
+Use the installed `adb` CLI directly; no ADB MCP is required. For alarm, notification, widget, permission, boot, or background changes, separate source-build evidence from installed-APK evidence and test the relevant real-device path. Useful checks include `adb devices -l`, `adb shell dumpsys package com.nexalarm.app`, `adb shell dumpsys alarm`, filtered `adb logcat`, screenshots, and UI hierarchy dumps. Quote or encode Deep Link URIs containing `&` so PowerShell does not truncate parameters. Remove test alarms and restore any battery, Doze, DND, volume, or device state changed during verification.

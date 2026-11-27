@@ -20,6 +20,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nexalarm.app.ui.theme.AccentDim
+import com.nexalarm.app.ui.theme.NexCornerRadius
 import com.nexalarm.app.ui.theme.PrimaryBlue
 import com.nexalarm.app.ui.theme.S
 import com.nexalarm.app.ui.theme.TextOnPrimary
@@ -39,7 +40,7 @@ fun NexTopBar(
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .height(56.dp)
-            .nexGlassSurface(28.dp)
+            .nexGlassSurface(NexCornerRadius.panel)
     ) {
         IconButton(
             onClick = onMenuClick,
@@ -80,7 +81,7 @@ fun NexBackTopBar(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 8.dp)
-            .nexGlassSurface(28.dp)
+            .nexGlassSurface(NexCornerRadius.panel)
             .padding(horizontal = 6.dp, vertical = 6.dp)
     ) {
         IconButton(
@@ -158,7 +159,7 @@ fun NexMetricCard(
 ) {
     Box(
         modifier = modifier
-            .nexGlassSurface(18.dp, elevated = elevated)
+            .nexGlassSurface(NexCornerRadius.card, elevated = elevated)
             .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

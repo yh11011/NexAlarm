@@ -13,6 +13,9 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
@@ -24,8 +27,15 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
+    companion object {
+        const val EXTRA_OPEN_TAB = "com.nexalarm.app.extra.OPEN_TAB"
+    }
+
+    private var requestedTab by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestedTab = intent.getStringExtra(EXTRA_OPEN_TAB)
         handleDeepLink(intent)
 
         // AppSettingsProvider 已在 NexAlarmApp.onCreate() 初始化
@@ -34,7 +44,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             NexAlarmTheme {
                 NexAlarmMainContent(
-                    onFirstAlarmCreated = ::guideAlarmAccessAfterFirstAlarm
+                    onFirstAlarmCreated = ::guideAlarmAccessAfterFirstAlarm,
+                    requestedTab = requestedTab,
                 )
             }
         }
@@ -91,6 +102,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
+        requestedTab = intent.getStringExtra(EXTRA_OPEN_TAB)
         handleDeepLink(intent)
     }
 

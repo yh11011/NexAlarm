@@ -92,7 +92,7 @@ fun AiModelPickerDialog(
                         val isOpening = openingModelId == model.id
                         Column(
                             modifier = Modifier
-                                .nexGlassSurface(12.dp)
+                                .nexGlassSurface(NexCornerRadius.compact)
                                 .clickable(enabled = authToken != null && openingModelId == null) {
                                     errorMessage = null
                                     openingModelId = model.id

@@ -32,7 +32,7 @@ fun UserInfoCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .nexGlassSurface(20.dp)
+            .nexGlassSurface(NexCornerRadius.card)
             .padding(20.dp)
     ) {
         if (isLoggedIn) {

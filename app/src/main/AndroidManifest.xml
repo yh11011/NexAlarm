@@ -15,6 +15,7 @@
 
     <!-- 通知權限（Android 13+） -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
 
     <!-- 全螢幕通知權限 -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
@@ -30,6 +31,7 @@
 
     <!-- 前台服務權限 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
         android:minSdkVersion="34" />
 
@@ -97,6 +99,26 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback"
             tools:targetApi="34" />
+
+        <!-- 使用者主動啟動的計時工作；Android 16+ 可提升為 Live Update。 -->
+        <service
+            android:name=".service.TimerLiveActivityService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-initiated countdown timer with visible controls and remaining time" />
+        </service>
+
+        <!-- 使用者主動啟動的碼錶工作；Android 16+ 可提升為 Live Update。 -->
+        <service
+            android:name=".service.StopwatchLiveActivityService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-initiated stopwatch with visible controls and elapsed time" />
+        </service>
 
         <!-- 會議模式快速設定磚片 -->
         <service

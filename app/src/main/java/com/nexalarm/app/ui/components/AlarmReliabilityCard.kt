@@ -39,7 +39,7 @@ fun AlarmReliabilityCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .nexGlassSurface(20.dp, elevated = true)
+            .nexGlassSurface(NexCornerRadius.card, elevated = true)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -51,7 +51,10 @@ fun AlarmReliabilityCard(
             Box(
                 modifier = Modifier
                     .size(42.dp)
-                    .background(accent.copy(alpha = 0.14f), RoundedCornerShape(12.dp)),
+                    .background(
+                        accent.copy(alpha = 0.14f),
+                        RoundedCornerShape(NexCornerRadius.compact)
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -117,7 +120,7 @@ fun AlarmReliabilityCard(
                         containerColor = PrimaryBlue,
                         contentColor = TextOnPrimary
                     ),
-                    shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(NexCornerRadius.control)
                 ) {
                     Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(8.dp))
@@ -131,7 +134,7 @@ fun AlarmReliabilityCard(
                         .heightIn(min = 48.dp),
                     border = BorderStroke(1.dp, PrimaryBlue.copy(alpha = 0.5f)),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryBlue),
-                    shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(NexCornerRadius.control)
                 ) {
                     Icon(Icons.Default.Alarm, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(8.dp))
