@@ -28,6 +28,9 @@ import androidx.navigation.navArgument
 import com.nexalarm.app.data.AuthRepository
 import com.nexalarm.app.data.SettingsManager
 import com.nexalarm.app.data.model.AlarmEntity
+import com.nexalarm.app.receiver.AlarmReceiver
+import com.nexalarm.app.service.AlarmService
+import com.nexalarm.app.ui.components.ActiveRingingBanner
 import com.nexalarm.app.ui.components.BottomTab
 import com.nexalarm.app.ui.components.PagerBottomBar
 import com.nexalarm.app.util.FeatureFlags
@@ -260,15 +263,40 @@ fun NexAlarmMainContent(
                     }
                 }
             ) { padding ->
-                // 導航圖：
-                // - "login" route → 首次安裝登入頁 / 帳號設定入口
-                // - "tabs" route → HorizontalPager（底部 4 個主頁）
-                // - 其餘 routes → NavController push 進入的子頁面
-                NavHost(
-                    navController = navController,
-                    startDestination = "tabs",
-                    modifier = Modifier.padding(padding)
+                val ringingAlarm by AlarmService.ringingState.collectAsState()
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
                 ) {
+                    ActiveRingingBanner(
+                        ringingState = ringingAlarm,
+                        onOpenFullScreen = { state ->
+                            context.startActivity(
+                                AlarmRingingActivity.createIntent(
+                                    context = context,
+                                    alarmId = state.alarmId,
+                                    title = state.customLabel.orEmpty(),
+                                )
+                            )
+                        },
+                        onSnooze = { state ->
+                            AlarmReceiver.snoozeAlarm(context, state.alarmId)
+                        },
+                        onDismiss = { state ->
+                            AlarmReceiver.dismissAlarm(context, state.alarmId)
+                        },
+                    )
+
+                    // 導航圖：
+                    // - "login" route → 首次安裝登入頁 / 帳號設定入口
+                    // - "tabs" route → HorizontalPager（底部 4 個主頁）
+                    // - 其餘 routes → NavController push 進入的子頁面
+                    NavHost(
+                        navController = navController,
+                        startDestination = "tabs",
+                        modifier = Modifier.weight(1f)
+                    ) {
                     // ── 登入 / 註冊頁 ──
                     // 保留可重用的登入頁，從帳號頁進入時不強迫 onboarding。
                     composable(
@@ -460,6 +488,7 @@ fun NexAlarmMainContent(
                             onAlarmClick = { alarm -> navController.navigate("alarm_edit/${alarm.id}") },
                         )
                     }
+                }
                 }
             }
         }

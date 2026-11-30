@@ -144,6 +144,7 @@ class AlarmScheduler(private val context: Context) {
                 putExtra(AlarmReceiver.EXTRA_ALARM_ID, alarm.id)
                 putExtra(AlarmReceiver.EXTRA_ALARM_TITLE, alarm.title)
                 putExtra(AlarmReceiver.EXTRA_ALARM_VIBRATE_ONLY, alarm.vibrateOnly)
+                putExtra(AlarmReceiver.EXTRA_ALARM_SNOOZE_ENABLED, alarm.snoozeEnabled)
                 putExtra(AlarmReceiver.EXTRA_ALARM_VOLUME, alarm.volume)
                 putExtra(AlarmReceiver.EXTRA_ALARM_RINGTONE_URI, alarm.ringtoneUri)
             }
@@ -162,6 +163,7 @@ class AlarmScheduler(private val context: Context) {
             putExtra(AlarmReceiver.EXTRA_ALARM_ID, alarm.id)
             putExtra(AlarmReceiver.EXTRA_ALARM_TITLE, alarm.title)
             putExtra(AlarmReceiver.EXTRA_ALARM_VIBRATE_ONLY, alarm.vibrateOnly)
+            putExtra(AlarmReceiver.EXTRA_ALARM_SNOOZE_ENABLED, alarm.snoozeEnabled)
             putExtra(AlarmReceiver.EXTRA_ALARM_VOLUME, alarm.volume)
             putExtra(AlarmReceiver.EXTRA_ALARM_RINGTONE_URI, alarm.ringtoneUri)
         }

@@ -1,12 +1,15 @@
 package com.nexalarm.app.ui.screens
 
 import android.app.KeyguardManager
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -25,6 +28,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.lifecycleScope
 import com.nexalarm.app.data.database.NexAlarmDatabase
 import com.nexalarm.app.data.model.AlarmEntity
 import com.nexalarm.app.receiver.AlarmReceiver
@@ -39,24 +43,36 @@ import com.nexalarm.app.ui.theme.S
 import com.nexalarm.app.ui.theme.TextOnPrimary
 import com.nexalarm.app.ui.theme.TextPrimary
 import com.nexalarm.app.ui.theme.TextSecondary
+import com.nexalarm.app.util.AlarmPresentationPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Calendar
 import java.util.Locale
 
 /**
  * 全螢幕鬧鐘觸發 Activity
- * 在鎖定螢幕或桌面上顯示全螢幕鬧鐘介面。
- * launchMode="singleInstance"：系統保證只有一個實例，後續鬧鐘觸發透過 onNewIntent 傳入。
+ * 在鎖定螢幕或使用者點擊通知時顯示全螢幕鬧鐘介面。
+ * launchMode="singleInstance"：系統保證只有一個實例，後續鬧鐘觸發透過 onNewIntent 與 StateFlow 傳入。
  */
 class AlarmRingingActivity : ComponentActivity() {
 
-    // Compose-observable state：讓 onNewIntent 能即時更新 UI
+    companion object {
+        fun createIntent(context: Context, alarmId: Long, title: String): Intent =
+            Intent(context, AlarmRingingActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra(AlarmReceiver.EXTRA_ALARM_ID, alarmId)
+                putExtra(AlarmReceiver.EXTRA_ALARM_TITLE, title)
+            }
+    }
+
+    // Compose-observable state：讓 onNewIntent 與 AlarmService.ringingState 能即時更新 UI
     private val activeAlarmId = mutableLongStateOf(-1L)
-    private val activeAlarmTitle = mutableStateOf(S.alarmDefaultTitle)
+    private val activeAlarmTitle = mutableStateOf("")
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
         // 喚醒螢幕 + 在鎖定畫面上方顯示
@@ -64,23 +80,50 @@ class AlarmRingingActivity : ComponentActivity() {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
             val km = getSystemService(KeyguardManager::class.java)
-            km.requestDismissKeyguard(this, null)
+            km?.requestDismissKeyguard(this, null)
         } else {
             @Suppress("DEPRECATION")
             window.addFlags(
                 WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                        WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
-                        WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
+                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
+                    WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
             )
         }
 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
+        // 鎖定畫面下攔截返回手勢，避免手誤側滑關掉全螢幕卻找不到地方關鬧鐘；
+        // 已解鎖狀態則允許返回退回橫幅通知模式。
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    val locked = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked ?: false
+                    if (!AlarmPresentationPolicy.shouldInterceptBackOnRingingScreen(locked)) {
+                        finish()
+                    }
+                }
+            }
+        )
+
         updateFromIntent(intent)
+
+        // 訂閱 AlarmService.ringingState：當使用者從通知欄按下關閉／延後或滑掉通知時自動結束全螢幕
+        lifecycleScope.launch {
+            var observedActiveRinging = false
+            AlarmService.ringingState.collect { state ->
+                if (state != null) {
+                    observedActiveRinging = true
+                    activeAlarmId.longValue = state.alarmId
+                    activeAlarmTitle.value = state.customLabel.orEmpty()
+                } else if (observedActiveRinging) {
+                    finish()
+                }
+            }
+        }
 
         setContent {
             NexAlarmTheme {
-                // 讀取 class-level state，onNewIntent 更新後自動觸發重組
                 val alarmId = activeAlarmId.longValue
                 val fallbackTitle = activeAlarmTitle.value
 
@@ -99,15 +142,15 @@ class AlarmRingingActivity : ComponentActivity() {
                     alarm = alarm,
                     fallbackTitle = fallbackTitle,
                     onDismiss = {
-                        sendDismiss(activeAlarmId.longValue)
+                        AlarmReceiver.dismissAlarm(this@AlarmRingingActivity, activeAlarmId.longValue)
                         finish()
                     },
                     onSnooze = {
-                        sendSnooze(activeAlarmId.longValue)
+                        AlarmReceiver.snoozeAlarm(this@AlarmRingingActivity, activeAlarmId.longValue)
                         finish()
                     },
                     onSave = {
-                        sendSaveAndDismiss(activeAlarmId.longValue)
+                        AlarmReceiver.dismissAndSaveAlarm(this@AlarmRingingActivity, activeAlarmId.longValue)
                         finish()
                     }
                 )
@@ -115,10 +158,6 @@ class AlarmRingingActivity : ComponentActivity() {
         }
     }
 
-    /**
-     * singleInstance 模式下，後續鬧鐘觸發會呼叫此方法而非重建 Activity。
-     * 更新 Compose state 即可讓 UI 即時切換到新鬧鐘資訊。
-     */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -126,63 +165,13 @@ class AlarmRingingActivity : ComponentActivity() {
     }
 
     private fun updateFromIntent(intent: Intent) {
-        activeAlarmId.longValue = intent.getLongExtra(AlarmReceiver.EXTRA_ALARM_ID, -1L)
-        activeAlarmTitle.value = intent.getStringExtra(AlarmReceiver.EXTRA_ALARM_TITLE) ?: S.alarmDefaultTitle
-    }
-
-    /**
-     * 發送關閉鬧鐘並保存指令到 AlarmReceiver
-     * 使用者選擇保存時呼叫，鬧鐘會保持存在並重新排程
-     */
-    private fun sendSaveAndDismiss(alarmId: Long) {
-        // 先停止 AlarmService 的鈴聲/震動
-        val stopIntent = Intent(this, AlarmService::class.java).apply {
-            action = AlarmService.ACTION_STOP_ALARM
+        val idFromIntent = intent.getLongExtra(AlarmReceiver.EXTRA_ALARM_ID, -1L)
+        if (idFromIntent != -1L) {
+            activeAlarmId.longValue = idFromIntent
         }
-        startService(stopIntent)
-
-        // 通知 AlarmReceiver 處理後續（保存鬧鐘並重新排程）
-        val intent = Intent(this, AlarmReceiver::class.java).apply {
-            action = AlarmReceiver.ACTION_DISMISS_AND_SAVE
-            putExtra(AlarmReceiver.EXTRA_ALARM_ID, alarmId)
-        }
-        sendBroadcast(intent)
-    }
-
-    /**
-     * 發送關閉鬧鐘指令到 AlarmReceiver
-     */
-    private fun sendDismiss(alarmId: Long) {
-        // 先停止 AlarmService 的鈴聲/震動
-        val stopIntent = Intent(this, AlarmService::class.java).apply {
-            action = AlarmService.ACTION_STOP_ALARM
-        }
-        startService(stopIntent)
-
-        // 通知 AlarmReceiver 處理後續（刪除單次鬧鐘 / 排程重複鬧鐘）
-        val intent = Intent(this, AlarmReceiver::class.java).apply {
-            action = AlarmReceiver.ACTION_DISMISS
-            putExtra(AlarmReceiver.EXTRA_ALARM_ID, alarmId)
-        }
-        sendBroadcast(intent)
-    }
-
-    /**
-     * 發送貪睡指令到 AlarmReceiver
-     */
-    private fun sendSnooze(alarmId: Long) {
-        // 先停止 AlarmService 的鈴聲/震動
-        val stopIntent = Intent(this, AlarmService::class.java).apply {
-            action = AlarmService.ACTION_STOP_ALARM
-        }
-        startService(stopIntent)
-
-        // 通知 AlarmReceiver 排程貪睡
-        val intent = Intent(this, AlarmReceiver::class.java).apply {
-            action = AlarmReceiver.ACTION_SNOOZE
-            putExtra(AlarmReceiver.EXTRA_ALARM_ID, alarmId)
-        }
-        sendBroadcast(intent)
+        intent.getStringExtra(AlarmReceiver.EXTRA_ALARM_TITLE)
+            ?.takeIf { it.isNotBlank() }
+            ?.let { activeAlarmTitle.value = it }
     }
 }
 
@@ -232,7 +221,9 @@ fun AlarmRingingScreen(
 
         // ── Content ──────────────────────────────────────────────────────────
         Column(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .systemBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Spacer(modifier = Modifier.weight(0.28f))
@@ -260,14 +251,17 @@ fun AlarmRingingScreen(
                 color = TextSecondary
             )
 
-            val displayTitle = alarm?.title?.takeIf { it.isNotBlank() } ?: fallbackTitle
-            Text(
-                text = displayTitle,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Medium,
-                color = TextPrimary,
-                modifier = Modifier.padding(top = 18.dp, start = 32.dp, end = 32.dp)
-            )
+            val displayTitle = alarm?.title?.takeIf { it.isNotBlank() }
+                ?: fallbackTitle.takeIf { it.isNotBlank() }
+            if (displayTitle != null) {
+                Text(
+                    text = displayTitle,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = TextPrimary,
+                    modifier = Modifier.padding(top = 18.dp, start = 32.dp, end = 32.dp)
+                )
+            }
 
             Spacer(modifier = Modifier.weight(1f))
 
@@ -366,4 +360,3 @@ fun AlarmRingingScreen(
         }
     }
 }
-

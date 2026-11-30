@@ -33,8 +33,7 @@
     <!-- 前台服務權限 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
-        android:minSdkVersion="34" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
 
     <!-- 電池優化白名單請求（直接跳出系統對話框詢問使用者） -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
@@ -96,13 +95,12 @@
 
         <!-- ==================== Services ==================== -->
 
-        <!-- 鬧鐘服務 -->
+        <!-- 鬧鐘服務（持有 USE_EXACT_ALARM / SCHEDULE_EXACT_ALARM，採用 Android 14+ systemExempted 型別） -->
         <service
             android:name=".service.AlarmService"
             android:enabled="true"
             android:exported="false"
-            android:foregroundServiceType="mediaPlayback"
-            tools:targetApi="34" />
+            android:foregroundServiceType="systemExempted" />
 
         <!-- 使用者主動啟動的計時工作；Android 16+ 可提升為 Live Update。 -->
         <service
@@ -147,6 +145,8 @@
                 <action android:name="com.nexalarm.app.ALARM_TRIGGER" />
                 <action android:name="com.nexalarm.app.ALARM_SNOOZE" />
                 <action android:name="com.nexalarm.app.ALARM_DISMISS" />
+                <action android:name="com.nexalarm.app.ALARM_DISMISS_AND_SAVE" />
+                <action android:name="com.nexalarm.app.ALARM_NOTIFICATION_DISMISSED" />
             </intent-filter>
         </receiver>
 
