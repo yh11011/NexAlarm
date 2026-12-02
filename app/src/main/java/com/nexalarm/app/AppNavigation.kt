@@ -1,23 +1,26 @@
 package com.nexalarm.app
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.PI
-import kotlin.math.sin
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -33,31 +36,42 @@ import com.nexalarm.app.service.AlarmService
 import com.nexalarm.app.ui.components.ActiveRingingBanner
 import com.nexalarm.app.ui.components.BottomTab
 import com.nexalarm.app.ui.components.PagerBottomBar
-import com.nexalarm.app.util.FeatureFlags
 import com.nexalarm.app.ui.screens.*
 import com.nexalarm.app.ui.theme.*
+import com.nexalarm.app.util.FeatureFlags
 import com.nexalarm.app.viewmodel.AlarmViewModel
 import com.nexalarm.app.viewmodel.FolderViewModel
+import kotlin.math.PI
+import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
-// ── All nav items for side drawer ──
-// tabIndex: non-null means this item lives inside the pager (tabs route)
-private data class DrawerNavItem(val label: String, val icon: ImageVector, val route: String, val tabIndex: Int? = null)
-
-private val allDrawerItems get() = listOf(
-    DrawerNavItem(S.home,      Icons.Default.Home,          "home"),
-    DrawerNavItem(S.alarm,     Icons.Default.Notifications,  "tabs", 0),
-    DrawerNavItem(S.folders,   Icons.Default.Folder,         "tabs", 1),
-    DrawerNavItem(S.stopwatch, Icons.Default.Timer,           "tabs", 2),
-    DrawerNavItem(S.timer,     Icons.Default.HourglassBottom, "tabs", 3),
-    DrawerNavItem(S.settings,  Icons.Default.Settings,       "settings"),
-    DrawerNavItem(S.account,   Icons.Default.Person,         "account")
+private data class DrawerNavItem(
+    val label: String,
+    val icon: ImageVector,
+    val route: String,
+    val tabIndex: Int? = null
 )
+
+private val primaryDrawerItems
+    get() = listOf(
+        DrawerNavItem(S.home, Icons.Default.Home, "home"),
+        DrawerNavItem(S.alarm, Icons.Default.Alarm, "tabs", 0),
+        DrawerNavItem(S.folders, Icons.Default.Folder, "tabs", 1),
+        DrawerNavItem(S.stopwatch, Icons.Default.Timer, "tabs", 2),
+        DrawerNavItem(S.timer, Icons.Default.HourglassBottom, "tabs", 3)
+    )
+
+private val secondaryDrawerItems
+    get() = listOf(
+        DrawerNavItem(S.settings, Icons.Default.Settings, "settings"),
+        DrawerNavItem(S.account, Icons.Default.Person, "account")
+    )
 
 @Composable
 fun NexAlarmMainContent(
     onFirstAlarmCreated: () -> Unit = {},
+    onAlarmActivated: () -> Unit = {},
     requestedTab: String? = null,
 ) {
     val navController = rememberNavController()
@@ -74,47 +88,38 @@ fun NexAlarmMainContent(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = androidx.compose.ui.platform.LocalContext.current
-    // 使用 Application 級單例，避免每次重組重建 BillingClient 連線（修復 issue 10）
     val billingManager = remember { (context.applicationContext as NexAlarmApp).billingManager }
+    val isPremium by billingManager.isPremium.collectAsState()
 
-    // ── 帳號狀態（單一來源：SettingsManager；本地 state 僅作 Compose 重組觸發器）──
     val settingsManager = remember { SettingsManager(context) }
-    // 用一個整數 tick 作為重組觸發器，避免 username/displayName 各自存一份造成不同步
     var authTick by remember { mutableIntStateOf(0) }
-    // remember(authTick) 確保 authTick 變更時重新讀取最新值
     val authUsername: String? = remember(authTick) { settingsManager.authUsername }
     val authDisplayName: String? = remember(authTick) { settingsManager.authDisplayName }
 
-    // 收集資料夾錯誤訊息（例如超過免費版上限）
     LaunchedEffect(folderViewModel) {
         folderViewModel.errorMessage.collect { msg ->
             snackbarHostState.showSnackbar(msg)
         }
     }
 
-    // 收集鬧鐘數量超限錯誤
     LaunchedEffect(alarmViewModel) {
         alarmViewModel.alarmLimitError.collect {
             snackbarHostState.showSnackbar(S.alarmLimitReached)
         }
     }
 
-    // 收集同資料夾時間重複錯誤
     LaunchedEffect(alarmViewModel) {
         alarmViewModel.alarmDuplicateError.collect {
             snackbarHostState.showSnackbar(S.alarmTimeDuplicate)
         }
     }
 
-    // Folder add-dialog state hoisted here so the Scaffold FAB can trigger it
     var showFolderDialog by remember { mutableStateOf(false) }
 
-    // Pre-compute outside the pager so it doesn't re-create on every page scroll
     val alarmCountMap = remember(alarms, folders) {
         folders.associate { folder -> folder.id to alarms.count { it.folderId == folder.id } }
     }
 
-    // Pager hoisted here so both bottom nav and drawer can drive it
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { BottomTab.entries.size })
 
     LaunchedEffect(requestedTab) {
@@ -129,50 +134,167 @@ fun NexAlarmMainContent(
         pagerState.scrollToPage(page)
     }
 
-    // Bottom bar shows on tab pager and on drawer-only main screens（登入頁不顯示）
     val showBottomBar = currentRoute == "tabs" || currentRoute in listOf("home", "settings", "account")
-
     val openMenu: () -> Unit = { scope.launch { drawerState.open() } }
 
-    CompositionLocalProvider(LocalMenuAction provides openMenu) {
-        NexBackground {
-        ModalNavigationDrawer(
-            drawerState = drawerState,
-            drawerContent = {
-                ModalDrawerSheet(
-                    drawerContainerColor = DarkSurface
-                ) {
-                    Spacer(Modifier.height(24.dp))
-                    Text(
-                        "NexAlarm",
-                        modifier = Modifier.padding(horizontal = 28.dp, vertical = 12.dp),
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = TextPrimary
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    HorizontalDivider(color = DarkCard)
-                    Spacer(Modifier.height(8.dp))
+    val navigateDrawerItem: (DrawerNavItem) -> Unit = { item ->
+        scope.launch { drawerState.close() }
+        if (item.tabIndex != null) {
+            if (currentRoute != "tabs") {
+                navController.navigate("tabs") {
+                    popUpTo(navController.graph.startDestinationId) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }
+            scope.launch { pagerState.animateScrollToPage(item.tabIndex) }
+        } else if (currentRoute != item.route) {
+            navController.navigate(item.route) {
+                popUpTo(navController.graph.startDestinationId) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
 
-                    allDrawerItems.forEach { item ->
-                        val isSelected = if (item.tabIndex != null) {
-                            currentRoute == "tabs" && pagerState.currentPage == item.tabIndex
-                        } else {
-                            currentRoute == item.route
-                        }
-                        NavigationDrawerItem(
-                            icon = {
-                                Icon(
-                                    item.icon,
-                                    contentDescription = item.label,
-                                    modifier = Modifier.size(22.dp)
+    val backgroundSlot = when {
+        currentRoute == "home" -> NexBackgroundSlot.HOME_HERO
+        currentRoute == "tabs" && pagerState.currentPage == 1 -> NexBackgroundSlot.GROUPS
+        currentRoute == "tabs" && pagerState.currentPage in 2..3 -> NexBackgroundSlot.TIME_TOOL
+        else -> NexBackgroundSlot.MAIN_LIST
+    }
+
+    CompositionLocalProvider(LocalMenuAction provides openMenu) {
+        NexBackground(slot = backgroundSlot) {
+            ModalNavigationDrawer(
+                drawerState = drawerState,
+                drawerContent = {
+                    ModalDrawerSheet(
+                        drawerContainerColor = DarkSurface,
+                        modifier = Modifier.width(292.dp)
+                    ) {
+                        val drawerVisualSpec = CurrentThemeVisualSpec
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            val bannerRes = drawerVisualSpec.heroRes ?: drawerVisualSpec.backgroundRes
+                            if (bannerRes != null) {
+                                Image(
+                                    painter = painterResource(id = bannerRes),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    alignment = Alignment.Center,
+                                    modifier = Modifier.matchParentSize()
                                 )
-                            },
-                            label = { Text(item.label, fontSize = 14.sp) },
-                            selected = isSelected,
-                            onClick = {
-                                scope.launch { drawerState.close() }
-                                if (item.tabIndex != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .matchParentSize()
+                                        .background(
+                                            Brush.verticalGradient(
+                                                0.0f to DarkSurface.copy(alpha = 0.56f),
+                                                0.68f to DarkSurface.copy(alpha = 0.68f),
+                                                1.0f to DarkSurface
+                                            )
+                                        )
+                                )
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .statusBarsPadding()
+                                    .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 18.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        "NexAlarm",
+                                        fontSize = 21.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = TextPrimary
+                                    )
+                                    if (isPremium) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = AccentDim
+                                        ) {
+                                            Text(
+                                                text = "PRO",
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = PrimaryBlue,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                    if (drawerVisualSpec.hasIllustration) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = DarkCard.copy(alpha = 0.85f)
+                                        ) {
+                                            Text(
+                                                text = if (isAppEnglish) {
+                                                    drawerVisualSpec.artStyle.labelEn
+                                                } else {
+                                                    drawerVisualSpec.artStyle.labelZh
+                                                },
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = TextSecondary,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                val accountLine = authDisplayName?.takeIf { it.isNotBlank() }
+                                    ?: authUsername
+                                    ?: S.notLoggedIn
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = accountLine,
+                                    fontSize = 12.sp,
+                                    color = TextSecondary,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        HorizontalDivider(color = DarkBorder.copy(alpha = 0.5f))
+                        Spacer(Modifier.height(8.dp))
+
+                        primaryDrawerItems.forEach { item ->
+                            val isSelected = if (item.tabIndex != null) {
+                                currentRoute == "tabs" && pagerState.currentPage == item.tabIndex
+                            } else {
+                                currentRoute == item.route
+                            }
+                            DrawerEntry(item = item, isSelected = isSelected, onClick = { navigateDrawerItem(item) })
+                        }
+
+                        Spacer(Modifier.height(8.dp))
+                        HorizontalDivider(
+                            color = DarkBorder.copy(alpha = 0.5f),
+                            modifier = Modifier.padding(horizontal = 20.dp)
+                        )
+                        Spacer(Modifier.height(8.dp))
+
+                        secondaryDrawerItems.forEach { item ->
+                            val isSelected = currentRoute == item.route
+                            DrawerEntry(item = item, isSelected = isSelected, onClick = { navigateDrawerItem(item) })
+                        }
+                    }
+                }
+            ) {
+                Scaffold(
+                    containerColor = Color.Transparent,
+                    contentWindowInsets = WindowInsets.statusBars,
+                    snackbarHost = { SnackbarHost(snackbarHostState) },
+                    bottomBar = {
+                        if (showBottomBar) {
+                            PagerBottomBar(
+                                tabs = BottomTab.entries,
+                                pagerState = pagerState,
+                                currentRoute = currentRoute,
+                                onTabClick = { index ->
                                     if (currentRoute != "tabs") {
                                         navController.navigate("tabs") {
                                             popUpTo(navController.graph.startDestinationId) { saveState = true }
@@ -180,318 +302,316 @@ fun NexAlarmMainContent(
                                             restoreState = true
                                         }
                                     }
-                                    scope.launch { pagerState.animateScrollToPage(item.tabIndex) }
-                                } else if (currentRoute != item.route) {
-                                    navController.navigate(item.route) {
-                                        popUpTo(navController.graph.startDestinationId) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
+                                    scope.launch { pagerState.animateScrollToPage(index) }
                                 }
-                            },
-                            modifier = Modifier.padding(horizontal = 12.dp),
-                            colors = NavigationDrawerItemDefaults.colors(
-                                selectedContainerColor = AccentDim,
-                                unselectedContainerColor = Color.Transparent,
-                                selectedIconColor = PrimaryBlue,
-                                unselectedIconColor = TextSecondary,
-                                selectedTextColor = PrimaryBlue,
-                                unselectedTextColor = TextSecondary
                             )
-                        )
-                    }
-                }
-            }
-        ) {
-            Scaffold(
-                containerColor = Color.Transparent,
-                snackbarHost = { SnackbarHost(snackbarHostState) },
-                bottomBar = {
-                    if (showBottomBar) {
-                        PagerBottomBar(
-                            tabs = BottomTab.entries,
-                            pagerState = pagerState,
-                            currentRoute = currentRoute,
-                            onTabClick = { index ->
-                                if (currentRoute != "tabs") {
-                                    navController.navigate("tabs") {
-                                        popUpTo(navController.graph.startDestinationId) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                }
-                                scope.launch { pagerState.animateScrollToPage(index) }
-                            }
-                        )
-                    }
-                },
-                floatingActionButton = {
-                    // FAB on alarm (0) and folders (1) only; directly disappears going to stopwatch (2+)
-                    if (currentRoute == "tabs") {
-                        FloatingActionButton(
-                            onClick = {
-                                when (pagerState.currentPage) {
-                                    0 -> navController.navigate("alarm_edit/-1")
-                                    1 -> {
-                                        if (FeatureFlags.canCreateFolder(folders.count { !it.isSystem })) {
-                                            showFolderDialog = true
-                                        } else {
-                                            scope.launch { snackbarHostState.showSnackbar(S.folderLimitReached) }
+                        }
+                    },
+                    floatingActionButton = {
+                        if (currentRoute == "tabs" && pagerState.currentPage <= 1) {
+                            FloatingActionButton(
+                                onClick = {
+                                    when (pagerState.currentPage) {
+                                        0 -> navController.navigate("alarm_edit/-1")
+                                        1 -> {
+                                            if (FeatureFlags.canCreateFolder(folders.count { !it.isSystem })) {
+                                                showFolderDialog = true
+                                            } else {
+                                                scope.launch { snackbarHostState.showSnackbar(S.folderLimitReached) }
+                                            }
                                         }
                                     }
-                                    else -> {}
-                                }
-                            },
-                            modifier = Modifier.graphicsLayer {
-                                val pos = pagerState.currentPage + pagerState.currentPageOffsetFraction
-                                val scale = when {
-                                    pos < 0f -> 1f
-                                    // Between alarm↔folders: shrink to 70% at midpoint then grow back
-                                    pos <= 1f -> 1f - 0.30f * sin(PI * pos.toDouble()).toFloat()
-                                    // Past folders toward stopwatch: direct disappear
-                                    else -> 0f
-                                }
-                                scaleX = scale
-                                scaleY = scale
-                                alpha = scale
-                            },
-                            containerColor = PrimaryBlue,
-                            shape = CircleShape
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = S.newAlarm, tint = TextOnPrimary)
-                        }
-                    }
-                }
-            ) { padding ->
-                val ringingAlarm by AlarmService.ringingState.collectAsState()
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                ) {
-                    ActiveRingingBanner(
-                        ringingState = ringingAlarm,
-                        onOpenFullScreen = { state ->
-                            context.startActivity(
-                                AlarmRingingActivity.createIntent(
-                                    context = context,
-                                    alarmId = state.alarmId,
-                                    title = state.customLabel.orEmpty(),
-                                )
-                            )
-                        },
-                        onSnooze = { state ->
-                            AlarmReceiver.snoozeAlarm(context, state.alarmId)
-                        },
-                        onDismiss = { state ->
-                            AlarmReceiver.dismissAlarm(context, state.alarmId)
-                        },
-                    )
-
-                    // 導航圖：
-                    // - "login" route → 首次安裝登入頁 / 帳號設定入口
-                    // - "tabs" route → HorizontalPager（底部 4 個主頁）
-                    // - 其餘 routes → NavController push 進入的子頁面
-                    NavHost(
-                        navController = navController,
-                        startDestination = "tabs",
-                        modifier = Modifier.weight(1f)
-                    ) {
-                    // ── 登入 / 註冊頁 ──
-                    // 保留可重用的登入頁，從帳號頁進入時不強迫 onboarding。
-                    composable(
-                        route = "login?onboarding={onboarding}",
-                        arguments = listOf(
-                            navArgument("onboarding") { type = NavType.BoolType; defaultValue = false }
-                        )
-                    ) { backStackEntry ->
-                        val isOnboarding = backStackEntry.arguments?.getBoolean("onboarding") ?: false
-                        LoginScreen(
-                            isOnboarding = isOnboarding,
-                            onSuccess = { user ->
-                                settingsManager.authToken = user.token
-                                settingsManager.authUserId = user.id
-                                settingsManager.authUsername = user.username ?: user.email
-                                settingsManager.authDisplayName = user.displayName
-                                settingsManager.isFirstLaunch = false
-                                // 從伺服器同步 Premium 狀態（帳號綁定），
-                                // 但若本機已有 Google Play 購買，不因帳號狀態而降級。
-                                billingManager.syncPremiumStatusFromAccount(user.isPremium)
-                                com.nexalarm.app.data.AiDeviceRepository.enqueue(context)
-                                authTick++ // 觸發帳號狀態重組
-                                if (isOnboarding) {
-                                    navController.navigate("tabs") {
-                                        popUpTo("login?onboarding=true") { inclusive = true }
-                                    }
-                                } else {
-                                    navController.popBackStack()
-                                }
-                            },
-                            onSkip = {
-                                settingsManager.isFirstLaunch = false
-                                navController.navigate("tabs") {
-                                    popUpTo("login?onboarding=true") { inclusive = true }
-                                }
-                            },
-                            onBack = if (!isOnboarding) {
-                                { navController.popBackStack() }
-                            } else null
-                        )
-                    }
-                    // 4 main tabs — HorizontalPager gives connected horizontal slide + swipe
-                    composable("tabs") {
-                        HorizontalPager(
-                            state = pagerState,
-                            modifier = Modifier.fillMaxSize(),
-                            userScrollEnabled = true
-                        ) { page ->
-                            when (page) {
-                                0 -> AlarmScreen(
-                                    alarms = alarms,
-                                    folders = folders,
-                                    onAlarmClick = { alarm -> navController.navigate("alarm_edit/${alarm.id}") },
-                                    onAlarmToggle = { alarm -> alarmViewModel.toggleAlarm(alarm) }
-                                )
-                                1 -> FolderManageScreen(
-                                    folders = folders,
-                                    alarmCountMap = alarmCountMap,
-                                    onAddFolder = { name, color, emoji -> folderViewModel.addFolder(name, color, emoji) },
-                                    onToggleFolder = { id -> folderViewModel.toggleFolder(id) },
-                                    onDuplicateFolder = { folder -> folderViewModel.duplicateFolder(folder) },
-                                    onDeleteFolder = { folder -> folderViewModel.deleteFolder(folder) },
-                                    onFolderClick = { folder -> navController.navigate("folder_detail/${folder.id}") },
-                                    showAddDialog = showFolderDialog,
-                                    onAddDialogDismiss = { showFolderDialog = false },
-                                    onAddFolderClick = { showFolderDialog = true }
-                                )
-                                2 -> StopwatchScreen()
-                                3 -> TimerScreen()
-                            }
-                        }
-                    }
-
-                    // Home (drawer-only)
-                    composable("home") {
-                        HomeScreen(
-                            alarms = alarms,
-                            groups = folders,
-                            onGoToAlarms = {
-                                navController.navigate("tabs") {
-                                    popUpTo(navController.graph.startDestinationId) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                                scope.launch { pagerState.animateScrollToPage(0) }
-                            }
-                        )
-                    }
-
-                    // Settings (drawer-only)
-                    composable("settings") {
-                        SettingsScreen()
-                    }
-
-                    // Account (drawer-only)
-                    composable("account") {
-                        AccountScreen(
-                            folderUsed = folders.count { !it.isSystem },
-                            alarmUsed = alarms.size,
-                            billingManager = billingManager,
-                            onPremiumStatusChanged = { newValue ->
-                                if (newValue) billingManager.activatePremiumFromPromo()
-                            },
-                            authUsername = authUsername,
-                            authDisplayName = authDisplayName,
-                            authToken = settingsManager.authToken,
-                            onLoginClick = {
-                                navController.navigate("login")
-                            },
-                            onLogout = {
-                                val token = settingsManager.authToken
-                                // 先清除本地，再通知後端（背景執行，失敗不影響本地登出）
-                                settingsManager.clearAuth()
-                                authTick++ // 觸發帳號狀態重組
-                                if (token != null) {
-                                    scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                                        AuthRepository.logout(token)
-                                    }
-                                }
-                            }
-                        )
-                    }
-
-                    // Alarm Edit (push screen)
-                    composable(
-                        route = "alarm_edit/{alarmId}?folderId={folderId}",
-                        arguments = listOf(
-                            navArgument("alarmId") { type = NavType.LongType },
-                            navArgument("folderId") { type = NavType.LongType; defaultValue = -1L },
-                        )
-                    ) { backStackEntry ->
-                        val alarmId = backStackEntry.arguments?.getLong("alarmId") ?: -1L
-                        val folderIdArg = backStackEntry.arguments?.getLong("folderId") ?: -1L
-                        val defaultFolderId = if (folderIdArg > 0) folderIdArg else null
-                        var alarm by remember { mutableStateOf<AlarmEntity?>(null) }
-                        var isLoading by remember { mutableStateOf(alarmId > 0) }
-
-                        LaunchedEffect(alarmId) {
-                            if (alarmId > 0) {
-                                alarm = kotlinx.coroutines.withContext(Dispatchers.IO) {
-                                    alarmViewModel.getAlarmById(alarmId)
-                                }
-                            }
-                            isLoading = false
-                        }
-
-                        if (!isLoading) {
-                            AlarmEditScreen(
-                                alarm = if (alarmId > 0) alarm else null,
-                                folders = folders,
-                                defaultFolderId = defaultFolderId,
-                                onSave = { result ->
-                                    val isFirstAlarmCreation = alarmId <= 0 && alarms.isEmpty()
-                                    if (alarmId > 0) {
-                                        alarmViewModel.updateAlarm(result)
-                                    } else {
-                                        alarmViewModel.saveAlarm(result)
-                                        if (isFirstAlarmCreation) {
-                                            onFirstAlarmCreated()
-                                        }
-                                    }
-                                    navController.popBackStack()
                                 },
-                                onBack = { navController.popBackStack() },
-                                onDelete = { alarmToDelete ->
-                                    alarmViewModel.deleteAlarm(alarmToDelete)
-                                    navController.popBackStack()
-                                }
-                            )
+                                modifier = Modifier.graphicsLayer {
+                                    val pos = pagerState.currentPage + pagerState.currentPageOffsetFraction
+                                    val scale = when {
+                                        pos < 0f -> 1f
+                                        pos <= 1f -> 1f - 0.25f * sin(PI * pos.toDouble()).toFloat()
+                                        pos < 1.5f -> (1f - (pos - 1f) * 2f).coerceIn(0f, 1f)
+                                        else -> 0f
+                                    }
+                                    scaleX = scale
+                                    scaleY = scale
+                                    alpha = scale
+                                },
+                                containerColor = PrimaryBlue,
+                                contentColor = TextOnPrimary,
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Add,
+                                    contentDescription = if (pagerState.currentPage == 0) S.newAlarm else S.newFolder,
+                                    tint = TextOnPrimary
+                                )
+                            }
                         }
                     }
-
-                    // Folder Detail (push screen)
-                    composable(
-                        route = "folder_detail/{folderId}",
-                        arguments = listOf(navArgument("folderId") { type = NavType.LongType })
-                    ) { backStackEntry ->
-                        val folderId = backStackEntry.arguments?.getLong("folderId") ?: -1L
-                        val folder = folders.find { it.id == folderId }
-
-                        FolderDetailScreen(
-                            folder = folder,
-                            alarms = alarms,
-                            onBack = { navController.popBackStack() },
-                            onToggleFolder = {
-                                if (folder != null) folderViewModel.toggleFolder(folder.id)
+                ) { padding ->
+                    val ringingAlarm by AlarmService.ringingState.collectAsState()
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(padding)
+                    ) {
+                        ActiveRingingBanner(
+                            ringingState = ringingAlarm,
+                            onOpenFullScreen = { state ->
+                                context.startActivity(
+                                    AlarmRingingActivity.createIntent(
+                                        context = context,
+                                        alarmId = state.alarmId,
+                                        title = state.customLabel.orEmpty(),
+                                    )
+                                )
                             },
-                            onAddAlarm = { navController.navigate("alarm_edit/-1?folderId=${folderId}") },
-                            onAlarmClick = { alarm -> navController.navigate("alarm_edit/${alarm.id}") },
+                            onSnooze = { state ->
+                                AlarmReceiver.snoozeAlarm(context, state.alarmId)
+                            },
+                            onDismiss = { state ->
+                                AlarmReceiver.dismissAlarm(context, state.alarmId)
+                            },
                         )
+
+                        NavHost(
+                            navController = navController,
+                            startDestination = "tabs",
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            composable(
+                                route = "login?onboarding={onboarding}",
+                                arguments = listOf(
+                                    navArgument("onboarding") { type = NavType.BoolType; defaultValue = false }
+                                )
+                            ) { backStackEntry ->
+                                val isOnboarding = backStackEntry.arguments?.getBoolean("onboarding") ?: false
+                                LoginScreen(
+                                    isOnboarding = isOnboarding,
+                                    onSuccess = { user ->
+                                        settingsManager.authToken = user.token
+                                        settingsManager.authUserId = user.id
+                                        settingsManager.authUsername = user.username ?: user.email
+                                        settingsManager.authDisplayName = user.displayName
+                                        settingsManager.isFirstLaunch = false
+                                        billingManager.syncPremiumStatusFromAccount(user.isPremium)
+                                        com.nexalarm.app.data.AiDeviceRepository.enqueue(context)
+                                        authTick++
+                                        if (isOnboarding) {
+                                            navController.navigate("tabs") {
+                                                popUpTo("login?onboarding=true") { inclusive = true }
+                                            }
+                                        } else {
+                                            navController.popBackStack()
+                                        }
+                                    },
+                                    onSkip = {
+                                        settingsManager.isFirstLaunch = false
+                                        navController.navigate("tabs") {
+                                            popUpTo("login?onboarding=true") { inclusive = true }
+                                        }
+                                    },
+                                    onBack = if (!isOnboarding) {
+                                        { navController.popBackStack() }
+                                    } else null
+                                )
+                            }
+
+                            composable("tabs") {
+                                HorizontalPager(
+                                    state = pagerState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    userScrollEnabled = true
+                                ) { page ->
+                                    when (page) {
+                                        0 -> AlarmScreen(
+                                            alarms = alarms,
+                                            folders = folders,
+                                            onAlarmClick = { alarm -> navController.navigate("alarm_edit/${alarm.id}") },
+                                            onAlarmToggle = { alarm ->
+                                                if (!alarm.isEnabled) {
+                                                    onAlarmActivated()
+                                                }
+                                                alarmViewModel.toggleAlarm(alarm)
+                                            }
+                                        )
+                                        1 -> FolderManageScreen(
+                                            folders = folders,
+                                            alarmCountMap = alarmCountMap,
+                                            isPremium = isPremium,
+                                            onAddFolder = { name, color, emoji -> folderViewModel.addFolder(name, color, emoji) },
+                                            onToggleFolder = { id ->
+                                                val folder = folders.find { it.id == id }
+                                                if (folder != null && !folder.isEnabled) {
+                                                    onAlarmActivated()
+                                                }
+                                                folderViewModel.toggleFolder(id)
+                                            },
+                                            onDuplicateFolder = { folder -> folderViewModel.duplicateFolder(folder) },
+                                            onDeleteFolder = { folder -> folderViewModel.deleteFolder(folder) },
+                                            onFolderClick = { folder -> navController.navigate("folder_detail/${folder.id}") },
+                                            showAddDialog = showFolderDialog,
+                                            onAddDialogDismiss = { showFolderDialog = false },
+                                            onAddFolderClick = { showFolderDialog = true }
+                                        )
+                                        2 -> StopwatchScreen()
+                                        3 -> TimerScreen()
+                                    }
+                                }
+                            }
+
+                            composable("home") {
+                                HomeScreen(
+                                    alarms = alarms,
+                                    groups = folders,
+                                    onGoToAlarms = {
+                                        navController.navigate("tabs") {
+                                            popUpTo(navController.graph.startDestinationId) { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                        scope.launch { pagerState.animateScrollToPage(0) }
+                                    }
+                                )
+                            }
+
+                            composable("settings") {
+                                SettingsScreen()
+                            }
+
+                            composable("account") {
+                                AccountScreen(
+                                    folderUsed = folders.count { !it.isSystem },
+                                    alarmUsed = alarms.size,
+                                    billingManager = billingManager,
+                                    onPremiumStatusChanged = { newValue ->
+                                        if (newValue) billingManager.activatePremiumFromPromo()
+                                    },
+                                    authUsername = authUsername,
+                                    authDisplayName = authDisplayName,
+                                    authToken = settingsManager.authToken,
+                                    onLoginClick = { navController.navigate("login") },
+                                    onLogout = {
+                                        val token = settingsManager.authToken
+                                        settingsManager.clearAuth()
+                                        authTick++
+                                        if (token != null) {
+                                            scope.launch(Dispatchers.IO) {
+                                                AuthRepository.logout(token)
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+
+                            composable(
+                                route = "alarm_edit/{alarmId}?folderId={folderId}",
+                                arguments = listOf(
+                                    navArgument("alarmId") { type = NavType.LongType },
+                                    navArgument("folderId") { type = NavType.LongType; defaultValue = -1L },
+                                )
+                            ) { backStackEntry ->
+                                val alarmId = backStackEntry.arguments?.getLong("alarmId") ?: -1L
+                                val folderIdArg = backStackEntry.arguments?.getLong("folderId") ?: -1L
+                                val defaultFolderId = if (folderIdArg > 0) folderIdArg else null
+                                var alarm by remember { mutableStateOf<AlarmEntity?>(null) }
+                                var isLoading by remember { mutableStateOf(alarmId > 0) }
+
+                                LaunchedEffect(alarmId) {
+                                    if (alarmId > 0) {
+                                        alarm = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                                            alarmViewModel.getAlarmById(alarmId)
+                                        }
+                                    }
+                                    isLoading = false
+                                }
+
+                                if (!isLoading) {
+                                    AlarmEditScreen(
+                                        alarm = if (alarmId > 0) alarm else null,
+                                        folders = folders,
+                                        defaultFolderId = defaultFolderId,
+                                        onSave = { result ->
+                                            val isFirstAlarmCreation = alarmId <= 0 && alarms.isEmpty()
+                                            if (alarmId > 0) {
+                                                alarmViewModel.updateAlarm(result)
+                                            } else {
+                                                alarmViewModel.saveAlarm(result)
+                                            }
+                                            if (isFirstAlarmCreation) {
+                                                onFirstAlarmCreated()
+                                            } else if (result.isEnabled || result.folderId != null) {
+                                                onAlarmActivated()
+                                            }
+                                            navController.popBackStack()
+                                        },
+                                        onBack = { navController.popBackStack() },
+                                        onDelete = { alarmToDelete ->
+                                            alarmViewModel.deleteAlarm(alarmToDelete)
+                                            navController.popBackStack()
+                                        }
+                                    )
+                                }
+                            }
+
+                            composable(
+                                route = "folder_detail/{folderId}",
+                                arguments = listOf(navArgument("folderId") { type = NavType.LongType })
+                            ) { backStackEntry ->
+                                val folderId = backStackEntry.arguments?.getLong("folderId") ?: -1L
+                                val folder = folders.find { it.id == folderId }
+
+                                FolderDetailScreen(
+                                    folder = folder,
+                                    alarms = alarms,
+                                    onBack = { navController.popBackStack() },
+                                    onToggleFolder = {
+                                        if (folder != null) folderViewModel.toggleFolder(folder.id)
+                                    },
+                                    onAddAlarm = { navController.navigate("alarm_edit/-1?folderId=${folderId}") },
+                                    onAlarmClick = { alarm -> navController.navigate("alarm_edit/${alarm.id}") },
+                                )
+                            }
+                        }
                     }
                 }
-                }
             }
-        }
         }
     }
+}
+
+@Composable
+private fun DrawerEntry(
+    item: DrawerNavItem,
+    isSelected: Boolean,
+    onClick: () -> Unit
+) {
+    NavigationDrawerItem(
+        icon = {
+            Icon(
+                item.icon,
+                contentDescription = item.label,
+                modifier = Modifier.size(21.dp)
+            )
+        },
+        label = {
+            Text(
+                item.label,
+                fontSize = 14.sp,
+                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+            )
+        },
+        selected = isSelected,
+        onClick = onClick,
+        modifier = Modifier
+            .padding(horizontal = 12.dp, vertical = 2.dp)
+            .height(48.dp),
+        shape = RoundedCornerShape(NexCornerRadius.control),
+        colors = NavigationDrawerItemDefaults.colors(
+            selectedContainerColor = AccentDim,
+            unselectedContainerColor = Color.Transparent,
+            selectedIconColor = PrimaryBlue,
+            unselectedIconColor = TextSecondary,
+            selectedTextColor = PrimaryBlue,
+            unselectedTextColor = TextPrimary
+        )
+    )
 }

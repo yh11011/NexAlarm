@@ -13,12 +13,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import com.nexalarm.app.ui.theme.*
 
 @Composable
@@ -32,127 +30,105 @@ fun NewFolderDialog(
     var name by remember { mutableStateOf("") }
     var selectedIconId by remember { mutableStateOf("briefcase") }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .width(310.dp)
-                .nexGlassSurface(NexCornerRadius.card, elevated = true)
-                .padding(horizontal = 20.dp, vertical = 24.dp)
-        ) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = DarkSurface,
+        shape = RoundedCornerShape(NexCornerRadius.card),
+        title = {
             Text(
                 text = S.newFolder,
-                fontSize = 17.sp,
+                fontSize = 18.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = TextPrimary,
-                modifier = Modifier.fillMaxWidth(),
-                textAlign = TextAlign.Center
+                color = TextPrimary
             )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    placeholder = { Text(S.folderNameHint, color = TextTertiary, fontSize = 14.sp) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(NexCornerRadius.control),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        unfocusedContainerColor = DarkCard,
+                        focusedContainerColor = DarkCard,
+                        unfocusedBorderColor = DarkBorder.copy(alpha = 0.6f),
+                        focusedBorderColor = PrimaryBlue,
+                        cursorColor = PrimaryBlue,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary
+                    )
+                )
 
-            Spacer(modifier = Modifier.height(18.dp))
-
-            // Professional schedule categories, stored as stable IDs rather than emoji glyphs.
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(5),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.height(116.dp)
-            ) {
-                items(scheduleGroupIconOptions) { option ->
-                    val isSelected = option.id == selectedIconId
-                    Box(
-                        modifier = Modifier
-                            .height(54.dp)
-                            .clip(RoundedCornerShape(NexCornerRadius.compact))
-                            .background(
-                                if (isSelected) AccentDim else DarkSurface
-                            )
-                            .then(
-                                if (isSelected) Modifier.border(
-                                    2.dp,
-                                    PrimaryBlue,
-                                    RoundedCornerShape(NexCornerRadius.compact)
-                                ) else Modifier
-                            )
-                            .clickable { selectedIconId = option.id },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            ScheduleGroupIcon(
-                                savedValue = option.id,
-                                contentDescription = option.label,
-                                modifier = Modifier.size(19.dp),
-                                tint = if (isSelected) PrimaryBlue else TextSecondary
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(option.label, fontSize = 10.sp, color = if (isSelected) PrimaryBlue else TextSecondary)
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(5),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.height(124.dp)
+                ) {
+                    items(scheduleGroupIconOptions) { option ->
+                        val isSelected = option.id == selectedIconId
+                        Box(
+                            modifier = Modifier
+                                .height(58.dp)
+                                .clip(RoundedCornerShape(NexCornerRadius.compact))
+                                .background(if (isSelected) AccentDim else DarkCard)
+                                .border(
+                                    width = if (isSelected) 1.5.dp else 1.dp,
+                                    color = if (isSelected) PrimaryBlue else DarkBorder.copy(alpha = 0.4f),
+                                    shape = RoundedCornerShape(NexCornerRadius.compact)
+                                )
+                                .clickable { selectedIconId = option.id },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                ScheduleGroupIcon(
+                                    savedValue = option.id,
+                                    contentDescription = option.displayLabel,
+                                    modifier = Modifier.size(19.dp),
+                                    tint = if (isSelected) PrimaryBlue else TextSecondary
+                                )
+                                Text(
+                                    text = option.displayLabel,
+                                    fontSize = 10.sp,
+                                    color = if (isSelected) PrimaryBlue else TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Name input
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                placeholder = {
-                    Text(S.folderLabel, color = TextTertiary)
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (name.isNotBlank()) {
+                        onConfirm(name.trim(), selectedIconId)
+                    }
                 },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+                enabled = name.isNotBlank(),
                 shape = RoundedCornerShape(NexCornerRadius.control),
-                colors = OutlinedTextFieldDefaults.colors(
-                    unfocusedContainerColor = DarkSurface,
-                    focusedContainerColor = DarkSurface,
-                    unfocusedBorderColor = Color.Transparent,
-                    focusedBorderColor = PrimaryBlue,
-                    cursorColor = PrimaryBlue,
-                    focusedTextColor = TextPrimary,
-                    unfocusedTextColor = TextPrimary
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = PrimaryBlue,
+                    contentColor = TextOnPrimary,
+                    disabledContainerColor = DarkCard,
+                    disabledContentColor = TextTertiary
                 )
-            )
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Action buttons
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Button(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(44.dp),
-                    shape = RoundedCornerShape(NexCornerRadius.control),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = DarkSurface,
-                        contentColor = TextPrimary
-                    )
-                ) {
-                    Text("取消", fontSize = 15.sp)
-                }
-                Button(
-                    onClick = {
-                        if (name.isNotBlank()) {
-                            onConfirm(name.trim(), selectedIconId)
-                        }
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(44.dp),
-                    shape = RoundedCornerShape(NexCornerRadius.control),
-                    enabled = name.isNotBlank(),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = PrimaryBlue,
-                        contentColor = TextOnPrimary
-                    )
-                ) {
-                    Text("建立", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                }
+                Text(S.create, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(S.cancel, color = TextSecondary)
             }
         }
-    }
+    )
 }
-

@@ -3,8 +3,10 @@ package com.nexalarm.app.ui.screens
 import android.net.Uri
 import android.widget.Toast
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -14,8 +16,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nexalarm.app.data.SettingsManager
 import com.nexalarm.app.ui.components.AlarmReliabilityCard
+import com.nexalarm.app.ui.components.NexSectionHeader
+import com.nexalarm.app.ui.components.rememberNotificationPermissionAction
 import com.nexalarm.app.ui.components.settings.*
 import com.nexalarm.app.ui.theme.*
 import com.nexalarm.app.util.AlarmReliabilityChecker
@@ -32,63 +39,75 @@ fun SettingsScreen() {
     val billing = remember { (context.applicationContext as com.nexalarm.app.NexAlarmApp).billingManager }
     val premium by billing.isPremium.collectAsState()
     var showAiDialog by remember { mutableStateOf(false) }
-    val reliabilityState = AlarmReliabilityChecker.evaluate(context)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var reliabilityState by remember { mutableStateOf(AlarmReliabilityChecker.evaluate(context)) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                reliabilityState = AlarmReliabilityChecker.evaluate(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val scheduleTestAlarmWithPermission = rememberNotificationPermissionAction {
+        TestAlarmScheduler.schedule(context)
+        Toast.makeText(context, S.testAlarmScheduled, Toast.LENGTH_LONG).show()
+    }
 
-    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        // Header
+    Column(modifier = Modifier.fillMaxSize()) {
         SettingsHeader(openMenu = openMenu)
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Spacer(modifier = Modifier.height(2.dp))
 
-        AlarmReliabilityCard(
-            state = reliabilityState,
-            showDetails = true,
-            onTestAlarm = {
-                TestAlarmScheduler.schedule(context)
-                Toast.makeText(context, S.testAlarmScheduled, Toast.LENGTH_LONG).show()
-            },
-            modifier = Modifier.padding(horizontal = 16.dp)
-        )
+            // ── Section 1: Safeguards & Behavior ──
+            NexSectionHeader(title = S.settingsReliabilitySection)
+            AlarmReliabilityCard(
+                state = reliabilityState,
+                showDetails = true,
+                onTestAlarm = scheduleTestAlarmWithPermission,
+                onFixItem = { key -> AlarmReliabilityChecker.openFixSettings(context, key) },
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+            MeetingModeCard(settingsManager = settingsManager)
 
-        Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
-        // Language setting
-        SettingCard(
-            title = S.language,
-            options = listOf("中文", "English"),
-            selectedIndex = if (isAppEnglish) 1 else 0,
-            onSelect = { index ->
-                isAppEnglish = index == 1
-                settingsManager.isEnglish = index == 1
+            // ── Section 2: Appearance & Region ──
+            NexSectionHeader(title = S.settingsAppearanceSection)
+            ThemeStyleCard(settingsManager = settingsManager)
+            SettingCard(
+                title = S.language,
+                options = listOf("中文", "English"),
+                selectedIndex = if (isAppEnglish) 1 else 0,
+                onSelect = { index ->
+                    isAppEnglish = index == 1
+                    settingsManager.isEnglish = index == 1
+                }
+            )
+            TimezoneCard(
+                currentTimezoneId = selectedTimezoneId,
+                onClick = { showTimezoneDialog = true }
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // ── Section 3: Sync & Maintenance ──
+            NexSectionHeader(title = S.settingsCloudSection)
+            SyncStatusCard()
+            if (premium) {
+                AiIntegrationCard(onClick = { showAiDialog = true })
             }
-        )
+            AppUpdateCard()
 
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Theme style picker
-        ThemeStyleCard(settingsManager = settingsManager)
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Timezone setting
-        TimezoneCard(
-            currentTimezoneId = selectedTimezoneId,
-            onClick = { showTimezoneDialog = true }
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Meeting Mode
-        MeetingModeCard(settingsManager = settingsManager)
-
-        Spacer(modifier = Modifier.height(12.dp))
-        SyncStatusCard()
-        Spacer(modifier = Modifier.height(12.dp))
-        AppUpdateCard()
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // AI Integration
-        if (premium) AiIntegrationCard(onClick = { showAiDialog = true })
+            Spacer(modifier = Modifier.height(88.dp))
+        }
     }
 
     if (showAiDialog && premium) {
@@ -124,19 +143,27 @@ fun SettingsScreen() {
 }
 
 @Composable
-private fun AiConnectionDialog(authToken: String?, onDismiss: () -> Unit, onOpenUrl: (String) -> Unit) {
+private fun AiConnectionDialog(
+    authToken: String?,
+    onDismiss: () -> Unit,
+    onOpenUrl: (String) -> Unit
+) {
     val scope = rememberCoroutineScope()
     var data by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var error by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
+
     LaunchedEffect(authToken, refresh) {
         if (authToken == null) return@LaunchedEffect
         busy = true
         error = false
         val result = runCatching {
-            val response = com.nexalarm.app.data.ApiClient.get("${com.nexalarm.app.data.AiDeviceRepository.BASE}/ai/connections", authToken)
+            val response = com.nexalarm.app.data.ApiClient.get(
+                "${com.nexalarm.app.data.AiDeviceRepository.BASE}/ai/connections",
+                authToken
+            )
             check(response.code in 200..299)
             org.json.JSONObject(response.body)
         }
@@ -144,57 +171,139 @@ private fun AiConnectionDialog(authToken: String?, onDismiss: () -> Unit, onOpen
         error = result.isFailure
         busy = false
     }
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(S.aiIntegration) },
+        containerColor = DarkSurface,
+        shape = RoundedCornerShape(NexCornerRadius.card),
+        title = {
+            Text(
+                text = S.aiIntegration,
+                color = TextPrimary,
+                fontWeight = FontWeight.SemiBold
+            )
+        },
         text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                Text(S.aiLocalTimeHint, fontSize = 13.sp)
-                Spacer(Modifier.height(12.dp))
-                Text("https://login.nex11.me/mcp", fontSize = 12.sp)
-                if (authToken == null) Text(S.aiLoginRequired, color = DangerRed)
-                if (busy) CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                if (error) Text(S.aiSetupFailed, color = DangerRed)
-                TextButton(onClick = { onOpenUrl("https://login.nex11.me/mcp-connect") }) {
-                    Text(S.aiConnectionGuide)
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(S.aiLocalTimeHint, fontSize = 13.sp, color = TextSecondary, lineHeight = 18.sp)
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(DarkCard, RoundedCornerShape(NexCornerRadius.compact))
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Text("https://login.nex11.me/mcp", fontSize = 12.sp, color = TextPrimary)
                 }
-                Text(S.aiDeviceStatus, fontWeight = FontWeight.SemiBold)
-                val devices = data?.optJSONArray("devices")
-                if (devices == null || devices.length() == 0) Text(S.aiNoDevices, fontSize = 12.sp)
-                else for (i in 0 until devices.length()) {
-                    val device = devices.getJSONObject(i)
-                    Text("${device.getString("name")} · ${device.getString("timezone")}", fontSize = 12.sp)
+
+                if (authToken == null) {
+                    Text(S.aiLoginRequired, color = DangerRed, fontSize = 13.sp)
                 }
-                val grants = data?.optJSONArray("connections")
-                if (grants == null || grants.length() == 0) Text(S.aiNoConnections, fontSize = 12.sp)
-                else for (i in 0 until grants.length()) {
-                    val grant = grants.getJSONObject(i)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(grant.getString("client_name"), modifier = Modifier.weight(1f), fontSize = 12.sp)
-                        TextButton(enabled = !busy, onClick = {
-                            scope.launch {
-                                busy = true
-                                val result = runCatching {
-                                    val response = com.nexalarm.app.data.ApiClient.post(
-                                        "${com.nexalarm.app.data.AiDeviceRepository.BASE}/ai/connections/revoke",
-                                        org.json.JSONObject().put("client_id", grant.getString("client_id")), authToken
-                                    )
-                                    check(response.code in 200..299)
-                                }
-                                error = result.isFailure
-                                busy = false
-                                if (result.isSuccess) refresh++
+                if (busy) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth().height(3.dp),
+                        color = PrimaryBlue,
+                        trackColor = DarkCard
+                    )
+                }
+                if (error) {
+                    Text(S.aiSetupFailed, color = DangerRed, fontSize = 13.sp)
+                }
+
+                Button(
+                    onClick = { onOpenUrl("https://login.nex11.me/mcp-connect") },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(NexCornerRadius.control),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = PrimaryBlue,
+                        contentColor = TextOnPrimary
+                    )
+                ) {
+                    Text(S.aiConnectionGuide, fontWeight = FontWeight.SemiBold)
+                }
+
+                HorizontalDivider(color = DarkBorder.copy(alpha = 0.5f))
+
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(S.aiDeviceStatus, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                    val devices = data?.optJSONArray("devices")
+                    if (devices == null || devices.length() == 0) {
+                        Text(S.aiNoDevices, fontSize = 12.sp, color = TextTertiary)
+                    } else {
+                        for (i in 0 until devices.length()) {
+                            val device = devices.getJSONObject(i)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(device.getString("name"), fontSize = 12.sp, color = TextSecondary)
+                                Text(device.getString("timezone"), fontSize = 12.sp, color = TextTertiary)
                             }
-                        }) { Text(S.aiRevoke) }
+                        }
                     }
                 }
-                TextButton(enabled = !busy, onClick = {
-                    com.nexalarm.app.data.AiDeviceRepository.enqueue(context)
-                    refresh++
-                }) { Text(S.aiRefreshStatus) }
+
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(S.aiAuthorizedClients, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                    val grants = data?.optJSONArray("connections")
+                    if (grants == null || grants.length() == 0) {
+                        Text(S.aiNoConnections, fontSize = 12.sp, color = TextTertiary)
+                    } else {
+                        for (i in 0 until grants.length()) {
+                            val grant = grants.getJSONObject(i)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(grant.getString("client_name"), fontSize = 13.sp, color = TextPrimary)
+                                TextButton(
+                                    enabled = !busy,
+                                    onClick = {
+                                        scope.launch {
+                                            busy = true
+                                            val result = runCatching {
+                                                val response = com.nexalarm.app.data.ApiClient.post(
+                                                    "${com.nexalarm.app.data.AiDeviceRepository.BASE}/ai/connections/revoke",
+                                                    org.json.JSONObject().put("client_id", grant.getString("client_id")),
+                                                    authToken
+                                                )
+                                                check(response.code in 200..299)
+                                            }
+                                            error = result.isFailure
+                                            busy = false
+                                            if (result.isSuccess) refresh++
+                                        }
+                                    }
+                                ) {
+                                    Text(S.aiRevoke, color = DangerRed, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(S.confirm) } }
+        dismissButton = {
+            if (authToken != null) {
+                TextButton(
+                    enabled = !busy,
+                    onClick = {
+                        com.nexalarm.app.data.AiDeviceRepository.enqueue(context)
+                        refresh++
+                    }
+                ) {
+                    Text(S.aiRefreshStatus, color = TextSecondary)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(S.confirm, color = PrimaryBlue, fontWeight = FontWeight.SemiBold)
+            }
+        }
     )
 }
-

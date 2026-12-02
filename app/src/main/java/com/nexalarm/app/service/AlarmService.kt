@@ -1,7 +1,6 @@
 package com.nexalarm.app.service
 
 import android.Manifest
-import android.app.ActivityOptions
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.Service
@@ -25,6 +24,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import com.nexalarm.app.MainActivity
+import com.nexalarm.app.NexAlarmApp
 import com.nexalarm.app.R
 import com.nexalarm.app.data.SettingsManager
 import com.nexalarm.app.data.database.NexAlarmDatabase
@@ -38,8 +39,10 @@ import com.nexalarm.app.util.AppSettingsProvider
 import com.nexalarm.app.util.NotificationHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -78,11 +81,21 @@ class AlarmService : Service() {
         private val _ringingState = MutableStateFlow<RingingAlarmState?>(null)
         val ringingState: StateFlow<RingingAlarmState?> = _ringingState.asStateFlow()
 
+        @Volatile
+        private var activeInstance: AlarmService? = null
+
         /**
          * 目前是否正在響鈴。
          */
         val isRinging: Boolean
             get() = _ringingState.value != null
+
+        /**
+         * 即時同步會議模式狀態：若鬧鐘正在響鈴且使用者開啟會議模式，立即停止鈴聲與震動並保留視覺提醒。
+         */
+        fun syncMeetingMode(context: Context) {
+            activeInstance?.applyCurrentMeetingMode()
+        }
 
         /**
          * 安全停止鬧鐘服務並立即清除通知與響鈴狀態，避免背景呼叫 startService 受限。
@@ -99,6 +112,7 @@ class AlarmService : Service() {
     private var audioManager: AudioManager? = null
     private var audioFocusRequest: AudioFocusRequest? = null
     private var serviceScope: CoroutineScope? = null
+    private var surfaceWatchdogJob: Job? = null
 
     private var alarmId: Long = -1
     private var rawAlarmTitle: String = ""
@@ -112,6 +126,8 @@ class AlarmService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        activeInstance = this
+        NotificationHelper.createNotificationChannels(this)
         vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             getSystemService(VibratorManager::class.java)?.defaultVibrator
         } else {
@@ -154,8 +170,12 @@ class AlarmService : Service() {
                 if (isRinging && prevAlarmId != -1L && prevAlarmId != newAlarmId) {
                     alarmId = newAlarmId
                     publishRingingState()
-                    postForegroundNotification()
+                    postForegroundNotification(reAlert = true)
                     refreshLabelFromDatabase(newAlarmId)
+                    if (AlarmPresentationPolicy.shouldAutoLaunchFullScreen(this) && !NexAlarmApp.isRingingActivityVisible) {
+                        launchFullScreenUi()
+                    }
+                    ensureDismissSurfaceAvailable(newAlarmId)
                     android.util.Log.d(
                         "AlarmService",
                         "Alarm $newAlarmId arrived while ringing; coalescing. Rescheduling displaced alarm $prevAlarmId."
@@ -165,12 +185,18 @@ class AlarmService : Service() {
                     stopAlarm()
                     alarmId = newAlarmId
                     publishRingingState()
-                    postForegroundNotification()
+                    postForegroundNotification(reAlert = false)
                     refreshLabelFromDatabase(newAlarmId)
                     startAlarm()
+                    if (AlarmPresentationPolicy.shouldAutoLaunchFullScreen(this) && !NexAlarmApp.isRingingActivityVisible) {
+                        launchFullScreenUi()
+                    }
+                    ensureDismissSurfaceAvailable(newAlarmId)
                 }
             }
             ACTION_STOP_ALARM -> {
+                surfaceWatchdogJob?.cancel()
+                surfaceWatchdogJob = null
                 _ringingState.value = null
                 stopAlarm()
                 ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -251,13 +277,132 @@ class AlarmService : Service() {
         }
     }
 
-    private fun postForegroundNotification() {
+    private fun postForegroundNotification(reAlert: Boolean = false) {
         val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED
         } else {
             0
         }
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, createNotification(), fgsType)
+        val notification = createNotification(onlyAlertOnce = false)
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, fgsType)
+        if (reAlert) {
+            notifyIfPermitted(notification)
+        }
+    }
+
+    private fun notifyIfPermitted(notification: Notification) {
+        if (
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+        ) {
+            NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun createFullScreenPendingIntent(): PendingIntent {
+        val fullScreenIntent = AlarmRingingActivity.createIntent(
+            context = this,
+            alarmId = alarmId,
+            title = customLabel.orEmpty(),
+        )
+        return PendingIntent.getActivity(
+            this,
+            REQUEST_CODE_FULL_SCREEN,
+            fullScreenIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            NotificationHelper.creatorBackgroundActivityOptions(),
+        )
+    }
+
+    private fun launchFullScreenUi() {
+        val sentViaPendingIntent = runCatching {
+            createFullScreenPendingIntent().send(
+                this,
+                0,
+                null,
+                null,
+                null,
+                null,
+                NotificationHelper.senderBackgroundActivityOptions(),
+            )
+        }.isSuccess
+
+        if (!sentViaPendingIntent) {
+            runCatching {
+                val activityIntent = AlarmRingingActivity.createIntent(
+                    context = this,
+                    alarmId = alarmId,
+                    title = customLabel.orEmpty(),
+                ).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
+                }
+                startActivity(activityIntent)
+            }.onFailure { e ->
+                android.util.Log.w("AlarmService", "Fallback full-screen Activity launch failed: ${e.message}")
+            }
+        }
+    }
+
+    /**
+     * 確保任何時候響鈴都至少存在通知或全螢幕／前景關閉介面，避免使用者無處關閉鬧鐘。
+     */
+    private fun ensureDismissSurfaceAvailable(targetAlarmId: Long) {
+        surfaceWatchdogJob?.cancel()
+        surfaceWatchdogJob = serviceScope?.launch {
+            delay(600L)
+            if (!isRinging || alarmId != targetAlarmId) return@launch
+
+            val hasNotif = NotificationHelper.hasActiveAlarmNotification(this@AlarmService, NOTIFICATION_ID)
+            if (!hasNotif && !NexAlarmApp.isRingingActivityVisible) {
+                if (NotificationHelper.canPostAlarmNotification(this@AlarmService)) {
+                    notifyIfPermitted(createNotification(onlyAlertOnce = false))
+                }
+                launchFullScreenUi()
+            }
+
+            delay(900L)
+            if (!isRinging || alarmId != targetAlarmId) return@launch
+
+            val surfaceVisible = AlarmPresentationPolicy.hasDismissSurface(
+                hasActiveNotification = NotificationHelper.hasActiveAlarmNotification(this@AlarmService, NOTIFICATION_ID),
+                isRingingActivityVisible = NexAlarmApp.isRingingActivityVisible,
+                isAppVisible = NexAlarmApp.isAppVisible,
+            )
+            if (!surfaceVisible) {
+                android.util.Log.w(
+                    "AlarmService",
+                    "No notification or full-screen surface detected for ringing alarm $targetAlarmId; retrying UI launch"
+                )
+                launchFullScreenUi()
+                runCatching {
+                    startActivity(
+                        Intent(this@AlarmService, MainActivity::class.java).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    private fun applyCurrentMeetingMode() {
+        serviceScope?.launch {
+            if (!isRinging) return@launch
+            val meetingModeActive = SettingsManager(this@AlarmService).isMeetingMode
+            if (meetingModeActive) {
+                stopAlarm()
+                android.util.Log.d("AlarmService", "Silenced active alarm due to Meeting Mode toggle")
+            } else {
+                stopAlarm()
+                startAlarm()
+            }
+            if (NotificationHelper.canPostAlarmNotification(this@AlarmService)) {
+                notifyIfPermitted(createNotification(onlyAlertOnce = true))
+            }
+        }
     }
 
     /**
@@ -278,17 +423,28 @@ class AlarmService : Service() {
     }
 
     /**
-     * 開始播放鬧鐘
-     * 若會議模式啟用，強制僅震動（不響鈴）
+     * 開始播放鬧鐘：
+     * - 會議模式啟用時完全靜音（不播放鈴聲、也不震動），僅保留視覺通知／全螢幕介面
+     * - 非會議模式依單一鬧鐘設定播放鈴聲與震動
      */
     private fun startAlarm() {
         val settingsManager = SettingsManager(this)
-        val meetingModeActive = settingsManager.isMeetingMode
+        val plan = AlarmPresentationPolicy.resolveAudioHapticPlan(
+            vibrateOnly = vibrateOnly,
+            meetingModeActive = settingsManager.isMeetingMode,
+            ringtoneUri = ringtoneUri,
+        )
 
-        if (!vibrateOnly && !meetingModeActive) {
+        if (!plan.shouldPlayRingtone && !plan.shouldVibrate) {
+            android.util.Log.d("AlarmService", "Alarm silenced completely by Meeting Mode")
+            return
+        }
+        if (plan.shouldPlayRingtone) {
             startRingtone()
         }
-        startVibration()
+        if (plan.shouldVibrate) {
+            startVibration()
+        }
     }
 
     private fun alarmAudioAttributes(): AudioAttributes =
@@ -388,44 +544,19 @@ class AlarmService : Service() {
     }
 
     /**
-     * 建立極簡高優先級響鈴通知：
-     * - 不顯示任何多餘提示文字，僅顯示標題／行程群組名稱（無標題時顯示時間 HH:mm）與「延後／關閉」按鈕
+     * 建立高優先級響鈴通知：
+     * - 顯示標題／行程群組名稱（無標題時顯示時間 HH:mm）、響鈴狀態副標與「延後／關閉」按鈕
+     * - 不啟用 setRequestPromotedOngoing，避免 Android 16 將鬧鐘通知降格為狀態列膠囊而不彈出橫幅
      * - 單純點擊通知本體由 contentIntent 開啟全螢幕
      * - Android 14+ 左右滑掉通知由 deleteIntent 自動視為關閉鬧鐘
      */
     private fun createNotification(onlyAlertOnce: Boolean = false): Notification {
-        val fullScreenIntent = AlarmRingingActivity.createIntent(
-            context = this,
-            alarmId = alarmId,
-            title = customLabel.orEmpty(),
-        )
-
-        val fullScreenOptions = when {
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA -> {
-                ActivityOptions.makeBasic()
-                    .setPendingIntentCreatorBackgroundActivityStartMode(
-                        ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS
-                    )
-                    .toBundle()
-            }
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM -> {
-                @Suppress("DEPRECATION")
-                ActivityOptions.makeBasic()
-                    .setPendingIntentCreatorBackgroundActivityStartMode(
-                        ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
-                    )
-                    .toBundle()
-            }
-            else -> null
+        val fullScreenPendingIntent = createFullScreenPendingIntent()
+        val contentText = if (SettingsManager(this).isMeetingMode) {
+            S.meetingModeActive
+        } else {
+            S.alarmRinging
         }
-
-        val fullScreenPendingIntent = PendingIntent.getActivity(
-            this,
-            REQUEST_CODE_FULL_SCREEN,
-            fullScreenIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            fullScreenOptions,
-        )
 
         val snoozeIntent = Intent(this, AlarmReceiver::class.java).apply {
             action = AlarmReceiver.ACTION_SNOOZE
@@ -474,6 +605,7 @@ class AlarmService : Service() {
 
         return NotificationCompat.Builder(this, NotificationHelper.CHANNEL_ID_ALARM)
             .setContentTitle(displayLabel)
+            .setContentText(contentText)
             .setSmallIcon(R.drawable.ic_alarm)
             .setShowWhen(false)
             .setOnlyAlertOnce(onlyAlertOnce)
@@ -482,7 +614,6 @@ class AlarmService : Service() {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setOngoing(true)
-            .setRequestPromotedOngoing(true)
             .setAutoCancel(false)
             .setContentIntent(fullScreenPendingIntent)
             .setFullScreenIntent(fullScreenPendingIntent, true)
@@ -499,6 +630,11 @@ class AlarmService : Service() {
     }
 
     override fun onDestroy() {
+        surfaceWatchdogJob?.cancel()
+        surfaceWatchdogJob = null
+        if (activeInstance === this) {
+            activeInstance = null
+        }
         _ringingState.value = null
         stopAlarm()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)

@@ -11,13 +11,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -36,16 +37,18 @@ fun StopwatchScreen(
     val laps by viewModel.laps.collectAsState()
     val toggleWithPermission = rememberNotificationPermissionAction { viewModel.toggle() }
 
+    val fastestLap = remember(laps) { if (laps.size >= 2) laps.minOrNull() else null }
+    val slowestLap = remember(laps) { if (laps.size >= 2) laps.maxOrNull() else null }
+
     Column(modifier = Modifier.fillMaxSize()) {
         NexTopBar(title = S.stopwatch, onMenuClick = openMenu)
 
-        // Big time display
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(
                     if (laps.isEmpty()) Modifier.weight(1f)
-                    else Modifier.padding(vertical = 28.dp)
+                    else Modifier.padding(vertical = 12.dp)
                 )
                 .padding(horizontal = 18.dp),
             contentAlignment = Alignment.Center
@@ -57,131 +60,158 @@ fun StopwatchScreen(
             )
         }
 
-        // Lap list
         if (laps.isNotEmpty()) {
-            LazyColumn(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .padding(horizontal = 24.dp),
-                contentPadding = PaddingValues(bottom = 16.dp)
+                    .padding(horizontal = 24.dp)
             ) {
-                itemsIndexed(laps) { index, lap ->
-                    val lapNumber = laps.size - index
-                    val cumulative = laps.subList(index, laps.size).sum()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = S.lap,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextTertiary,
+                        modifier = Modifier.width(64.dp)
+                    )
+                    Text(
+                        text = S.lapSplit,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextTertiary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = S.lapTotal,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextTertiary,
+                        textAlign = TextAlign.End
+                    )
+                }
+                HorizontalDivider(color = DarkBorder.copy(alpha = 0.5f), thickness = 0.75.dp)
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "%02d".format(lapNumber),
-                            fontSize = 16.sp,
-                            color = TextSecondary,
-                            modifier = Modifier.width(56.dp)
-                        )
-                        Text(
-                            text = "+ ${formatStopwatch(lap)}",
-                            fontSize = 16.sp,
-                            color = TextSecondary,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            text = formatStopwatch(cumulative),
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = TextPrimary
-                        )
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 16.dp)
+                ) {
+                    itemsIndexed(laps) { index, lap ->
+                        val lapNumber = laps.size - index
+                        val cumulative = laps.subList(index, laps.size).sum()
+                        val lapColor = when {
+                            fastestLap != null && slowestLap != fastestLap && lap == fastestLap -> LapFast
+                            slowestLap != null && slowestLap != fastestLap && lap == slowestLap -> LapSlow
+                            else -> TextSecondary
+                        }
+                        val tabularStyle = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "%02d".format(lapNumber),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = lapColor,
+                                style = tabularStyle,
+                                modifier = Modifier.width(64.dp)
+                            )
+                            Text(
+                                text = "+${formatStopwatch(lap)}",
+                                fontSize = 15.sp,
+                                color = lapColor,
+                                style = tabularStyle,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = formatStopwatch(cumulative),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = TextPrimary,
+                                style = tabularStyle
+                            )
+                        }
+                        HorizontalDivider(color = DarkBorder.copy(alpha = 0.25f), thickness = 0.5.dp)
                     }
                 }
             }
         }
 
-        // Control buttons at bottom — single Start pill when fresh, two buttons after started
         val isInitial = elapsedMs == 0L && !isRunning
         if (isInitial) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 40.dp, vertical = 32.dp),
+                    .padding(horizontal = 40.dp, vertical = 28.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Box(
+                Button(
+                    onClick = { toggleWithPermission() },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(60.dp)
-                        .clip(RoundedCornerShape(NexCornerRadius.control))
-                        .background(PrimaryBlue)
-                        .clickable { toggleWithPermission() },
-                    contentAlignment = Alignment.Center
+                        .height(56.dp),
+                    shape = RoundedCornerShape(NexCornerRadius.control),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = PrimaryBlue,
+                        contentColor = TextOnPrimary
+                    )
                 ) {
                     Icon(
                         imageVector = Icons.Default.PlayArrow,
                         contentDescription = S.start,
-                        tint = TextOnPrimary,
-                        modifier = Modifier.size(30.dp)
+                        modifier = Modifier.size(26.dp)
                     )
+                    Spacer(Modifier.width(6.dp))
+                    Text(S.start, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         } else {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 56.dp, vertical = 32.dp),
+                    .padding(horizontal = 56.dp, vertical = 28.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-            // Left button: Lap (running) or Stop/Reset (paused with time)
-            Box(
-                modifier = Modifier
-                    .size(72.dp)
-                    .nexGlassSurface(36.dp)
-                    .then(
-                        when {
-                            isRunning -> Modifier.clickable { viewModel.lap() }
-                            elapsedMs > 0 -> Modifier.clickable { viewModel.reset() }
-                            else -> Modifier
-                        }
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                val enabled = isRunning || elapsedMs > 0
-                if (isRunning || elapsedMs == 0L) {
+                Box(
+                    modifier = Modifier
+                        .size(68.dp)
+                        .nexGlassSurface(34.dp, elevated = true)
+                        .clickable {
+                            if (isRunning) viewModel.lap() else viewModel.reset()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
                     Icon(
-                        imageVector = Icons.Default.Flag,
-                        contentDescription = S.lap,
-                        tint = if (enabled) PrimaryBlue else TextPrimary.copy(alpha = 0.3f),
-                        modifier = Modifier.size(28.dp)
+                        imageVector = if (isRunning) Icons.Default.Flag else Icons.Default.Refresh,
+                        contentDescription = if (isRunning) S.lap else S.reset,
+                        tint = TextPrimary,
+                        modifier = Modifier.size(24.dp)
                     )
-                } else {
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(68.dp)
+                        .clip(CircleShape)
+                        .background(PrimaryBlue)
+                        .clickable { toggleWithPermission() },
+                    contentAlignment = Alignment.Center
+                ) {
                     Icon(
-                        imageVector = Icons.Default.Stop,
-                        contentDescription = S.reset,
-                        tint = PrimaryBlue,
+                        imageVector = if (isRunning) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = if (isRunning) S.pause else S.start,
+                        tint = TextOnPrimary,
                         modifier = Modifier.size(28.dp)
                     )
                 }
             }
-
-            // Right button: Pause (running) or Play (paused)
-            Box(
-                modifier = Modifier
-                    .size(72.dp)
-                    .clip(CircleShape)
-                    .background(PrimaryBlue)
-                    .clickable { toggleWithPermission() },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = if (isRunning) Icons.Default.Pause else Icons.Default.PlayArrow,
-                    contentDescription = if (isRunning) S.pause else S.start,
-                    tint = TextOnPrimary,
-                    modifier = Modifier.size(28.dp)
-                )
-            }
-        }
         }
     }
 }
@@ -193,15 +223,16 @@ internal fun StopwatchTimeDisplay(
     modifier: Modifier = Modifier,
 ) {
     Box(
-        modifier = modifier.padding(vertical = if (hasLaps) 34.dp else 44.dp),
+        modifier = modifier.padding(vertical = if (hasLaps) 20.dp else 44.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = formatStopwatch(elapsedMs),
-            fontSize = if (hasLaps) 64.sp else 72.sp,
+            fontSize = if (hasLaps) 56.sp else 68.sp,
             fontWeight = FontWeight.SemiBold,
             color = TextPrimary,
-            letterSpacing = 0.sp,
+            letterSpacing = (-1).sp,
+            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
         )
     }
 }

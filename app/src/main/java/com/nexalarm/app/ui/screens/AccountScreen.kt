@@ -9,8 +9,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nexalarm.app.ui.components.NexSectionHeader
 import com.nexalarm.app.ui.components.account.*
 import com.nexalarm.app.ui.theme.*
 import com.nexalarm.app.util.BillingManager
@@ -21,7 +23,6 @@ fun AccountScreen(
     alarmUsed: Int,
     billingManager: BillingManager,
     onPremiumStatusChanged: (Boolean) -> Unit,
-    // 登入狀態
     authUsername: String?,
     authDisplayName: String?,
     authToken: String?,
@@ -34,8 +35,8 @@ fun AccountScreen(
     val isLoggedIn = authUsername != null
     var showUpgradeDialog by remember { mutableStateOf(false) }
     var showChangePasswordDialog by remember { mutableStateOf(false) }
+    var showLogoutConfirm by remember { mutableStateOf(false) }
 
-    // ── 修改密碼 Dialog ──
     if (showChangePasswordDialog && authToken != null) {
         ChangePasswordDialog(
             token = authToken,
@@ -43,7 +44,38 @@ fun AccountScreen(
         )
     }
 
-    // ── 升級/優惠碼 Dialog ──
+    if (showLogoutConfirm) {
+        AlertDialog(
+            onDismissRequest = { showLogoutConfirm = false },
+            containerColor = DarkSurface,
+            shape = RoundedCornerShape(NexCornerRadius.card),
+            title = { Text(S.logout, color = TextPrimary, fontWeight = FontWeight.SemiBold) },
+            text = {
+                Text(
+                    if (isAppEnglish) "Sign out of this account on this device?"
+                    else "確定要在此裝置登出目前帳號嗎？",
+                    color = TextSecondary,
+                    fontSize = 14.sp
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showLogoutConfirm = false
+                        onLogout()
+                    }
+                ) {
+                    Text(S.logout, color = DangerRed, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogoutConfirm = false }) {
+                    Text(S.cancel, color = TextSecondary)
+                }
+            }
+        )
+    }
+
     if (showUpgradeDialog) {
         UpgradeDialog(
             authToken = authToken,
@@ -61,59 +93,65 @@ fun AccountScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // ── 頂部導覽列 ──
         AccountHeader(openMenu = openMenu)
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            Spacer(modifier = Modifier.height(2.dp))
+
+            NexSectionHeader(title = S.account)
+            Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                UserInfoCard(
+                    isLoggedIn = isLoggedIn,
+                    authDisplayName = authDisplayName,
+                    authUsername = authUsername,
+                    onLoginClick = onLoginClick,
+                    onChangePasswordClick = { showChangePasswordDialog = true },
+                    onLogout = { showLogoutConfirm = true }
+                )
+            }
+
             Spacer(modifier = Modifier.height(4.dp))
 
-            // ── 使用者資訊卡片 ──
-            UserInfoCard(
-                isLoggedIn = isLoggedIn,
-                authDisplayName = authDisplayName,
-                authUsername = authUsername,
-                onLoginClick = onLoginClick,
-                onLogout = onLogout
-            )
+            NexSectionHeader(title = S.currentPlan)
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                CurrentPlanCard(
+                    isPremium = isPremium,
+                    alarmUsed = alarmUsed,
+                    folderUsed = folderUsed
+                )
 
-            // ── 目前方案卡片 ──
-            CurrentPlanCard(
-                isPremium = isPremium,
-                isLoggedIn = isLoggedIn,
-                alarmUsed = alarmUsed,
-                folderUsed = folderUsed,
-                onChangePasswordClick = { showChangePasswordDialog = true }
-            )
+                FeatureComparison(isPremium = isPremium)
 
-            // ── 功能比較 ──
-            FeatureComparison(isPremium = isPremium)
-
-            // ── 升級按鈕（買斷制，付費後不顯示）──
-            if (!isPremium) {
-                Button(
-                    onClick = { showUpgradeDialog = true },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp),
-                    shape = RoundedCornerShape(NexCornerRadius.control),
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
-                ) {
-                    Text(
-                        text = S.upgradeToPremium,
-                        fontSize = 15.sp,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
-                    )
+                if (!isPremium) {
+                    Button(
+                        onClick = { showUpgradeDialog = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp),
+                        shape = RoundedCornerShape(NexCornerRadius.control),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = PrimaryBlue,
+                            contentColor = TextOnPrimary
+                        )
+                    ) {
+                        Text(
+                            text = S.upgradeToPremium,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(32.dp))
+            Spacer(modifier = Modifier.height(88.dp))
         }
     }
 }
-

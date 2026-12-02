@@ -3,6 +3,7 @@ package com.nexalarm.app.ui.screens
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.*
@@ -15,6 +16,7 @@ import androidx.compose.ui.unit.sp
 import com.nexalarm.app.data.model.AlarmEntity
 import com.nexalarm.app.data.model.FolderEntity
 import com.nexalarm.app.ui.components.AlarmCard
+import com.nexalarm.app.ui.components.NexEmptyState
 import com.nexalarm.app.ui.components.rememberCountdownText
 import com.nexalarm.app.ui.theme.*
 
@@ -31,41 +33,40 @@ fun SingleAlarmScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Header
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 20.dp, end = 20.dp, top = 14.dp),
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = S.single,
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = TextPrimary,
-                    letterSpacing = (-0.3).sp
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextPrimary
                 )
             }
 
-            // Countdown
             if (countdown.isNotEmpty()) {
                 Text(
                     text = countdown,
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.Normal,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Medium,
                     color = TextPrimary,
-                    letterSpacing = (-0.2).sp,
-                    modifier = Modifier.padding(start = 20.dp, top = 22.dp, bottom = 26.dp)
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
                 )
             }
 
-            // Alarm list
             if (singleAlarms.isEmpty()) {
-                EmptyState(emoji = "🔔", title = S.noSingleAlarms, subtitle = S.tapPlusToAdd)
+                NexEmptyState(
+                    title = S.noSingleAlarms,
+                    subtitle = S.tapPlusToAdd,
+                    modifier = Modifier.weight(1f)
+                )
             } else {
                 LazyColumn(
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.weight(1f)
                 ) {
@@ -77,58 +78,27 @@ fun SingleAlarmScreen(
                             onToggle = { onAlarmToggle(alarm) }
                         )
                     }
-                    item { Spacer(modifier = Modifier.height(90.dp)) }
                 }
             }
         }
 
-        // FAB
         FloatingActionButton(
             onClick = onAddClick,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(16.dp),
             containerColor = PrimaryBlue,
-            shape = androidx.compose.foundation.shape.CircleShape
+            shape = RoundedCornerShape(16.dp)
         ) {
             Icon(Icons.Default.Add, contentDescription = S.newAlarm, tint = TextOnPrimary)
         }
     }
 }
 
+/**
+ * Legacy helper kept for source compatibility; delegates to card-free [NexEmptyState].
+ */
 @Composable
-fun EmptyState(emoji: String, title: String, subtitle: String) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(32.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .nexGlassSurface(NexCornerRadius.card, elevated = true)
-                .padding(horizontal = 28.dp, vertical = 30.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = emoji,
-                fontSize = 52.sp,
-                modifier = Modifier.padding(bottom = 14.dp),
-                color = TextPrimary.copy(alpha = 0.1f)
-            )
-            Text(
-                text = title,
-                fontSize = 15.sp,
-                color = TextSecondary
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = subtitle,
-                fontSize = 13.sp,
-                color = TextTertiary
-            )
-        }
-    }
+fun EmptyState(@Suppress("UNUSED_PARAMETER") emoji: String = "", title: String, subtitle: String) {
+    NexEmptyState(title = title, subtitle = subtitle)
 }
-

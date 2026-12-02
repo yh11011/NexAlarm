@@ -54,7 +54,7 @@ class SettingsManager(private val context: Context) {
             else prefs.edit().remove("time_zone_id").apply()
         }
 
-    // 會議模式：開啟時所有鬆鐘只震動，不響鈴
+    // 會議模式：開啟時所有鬧鐘完全靜音（不響鈴、不震動），僅顯示視覺提醒
     var isMeetingMode: Boolean
         get() = prefs.getBoolean("meeting_mode", false)
         set(value) = prefs.edit().putBoolean("meeting_mode", value).apply()

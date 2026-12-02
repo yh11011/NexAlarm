@@ -44,6 +44,110 @@ class AlarmPresentationPolicyTest {
             AlarmPresentationPolicy.shouldAutoLaunchFullScreen(
                 isInteractive = true,
                 isKeyguardLocked = false,
+                canShowHeadsUpNotification = true,
+                isAppVisible = false,
+            )
+        )
+    }
+
+    @Test
+    fun fallsBackToFullScreenWhenUnlockedButHeadsUpNotificationCannotShow() {
+        assertTrue(
+            AlarmPresentationPolicy.shouldAutoLaunchFullScreen(
+                isInteractive = true,
+                isKeyguardLocked = false,
+                canShowHeadsUpNotification = false,
+                isAppVisible = false,
+            )
+        )
+    }
+
+    @Test
+    fun autoLaunchesFullScreenWhenAppIsVisibleInForeground() {
+        assertTrue(
+            AlarmPresentationPolicy.shouldAutoLaunchFullScreen(
+                isInteractive = true,
+                isKeyguardLocked = false,
+                canShowHeadsUpNotification = true,
+                isAppVisible = true,
+            )
+        )
+    }
+
+    @Test
+    fun meetingModeSilencesBothRingtoneAndVibration() {
+        val normalAlarmPlan = AlarmPresentationPolicy.resolveAudioHapticPlan(
+            vibrateOnly = false,
+            meetingModeActive = true,
+            ringtoneUri = "",
+        )
+        assertFalse(normalAlarmPlan.shouldPlayRingtone)
+        assertFalse(normalAlarmPlan.shouldVibrate)
+
+        val vibrateOnlyPlan = AlarmPresentationPolicy.resolveAudioHapticPlan(
+            vibrateOnly = true,
+            meetingModeActive = true,
+            ringtoneUri = "",
+        )
+        assertFalse(vibrateOnlyPlan.shouldPlayRingtone)
+        assertFalse(vibrateOnlyPlan.shouldVibrate)
+    }
+
+    @Test
+    fun nonMeetingModeRespectsVibrateOnlyAndSilentRingtone() {
+        val normalPlan = AlarmPresentationPolicy.resolveAudioHapticPlan(
+            vibrateOnly = false,
+            meetingModeActive = false,
+            ringtoneUri = "",
+        )
+        assertTrue(normalPlan.shouldPlayRingtone)
+        assertTrue(normalPlan.shouldVibrate)
+
+        val vibrateOnlyPlan = AlarmPresentationPolicy.resolveAudioHapticPlan(
+            vibrateOnly = true,
+            meetingModeActive = false,
+            ringtoneUri = "",
+        )
+        assertFalse(vibrateOnlyPlan.shouldPlayRingtone)
+        assertTrue(vibrateOnlyPlan.shouldVibrate)
+
+        val silentRingtonePlan = AlarmPresentationPolicy.resolveAudioHapticPlan(
+            vibrateOnly = false,
+            meetingModeActive = false,
+            ringtoneUri = "__silent__",
+        )
+        assertFalse(silentRingtonePlan.shouldPlayRingtone)
+        assertTrue(silentRingtonePlan.shouldVibrate)
+    }
+
+    @Test
+    fun detectsWhetherAnyDismissSurfaceIsVisible() {
+        assertTrue(
+            AlarmPresentationPolicy.hasDismissSurface(
+                hasActiveNotification = true,
+                isRingingActivityVisible = false,
+                isAppVisible = false,
+            )
+        )
+        assertTrue(
+            AlarmPresentationPolicy.hasDismissSurface(
+                hasActiveNotification = false,
+                isRingingActivityVisible = true,
+                isAppVisible = false,
+            )
+        )
+        assertTrue(
+            AlarmPresentationPolicy.hasDismissSurface(
+                hasActiveNotification = false,
+                isRingingActivityVisible = false,
+                isAppVisible = true,
+            )
+        )
+        assertFalse(
+            AlarmPresentationPolicy.hasDismissSurface(
+                hasActiveNotification = false,
+                isRingingActivityVisible = false,
+                isAppVisible = false,
             )
         )
     }

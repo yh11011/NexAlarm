@@ -80,7 +80,8 @@ class AlarmScheduler(private val context: Context) {
             val showIntent = PendingIntent.getActivity(
                 context, alarm.id.toInt(),
                 Intent(context, com.nexalarm.app.MainActivity::class.java),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                NotificationHelper.creatorBackgroundActivityOptions()
             )
             alarmManager.setAlarmClock(
                 AlarmManager.AlarmClockInfo(triggerTime, showIntent),
@@ -179,7 +180,8 @@ class AlarmScheduler(private val context: Context) {
         val showIntent = PendingIntent.getActivity(
             context, alarm.id.toInt(),
             Intent(context, com.nexalarm.app.MainActivity::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            NotificationHelper.creatorBackgroundActivityOptions()
         )
         alarmManager.setAlarmClock(
             AlarmManager.AlarmClockInfo(triggerTime, showIntent),

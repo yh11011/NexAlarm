@@ -3,7 +3,6 @@ package com.nexalarm.app.ui.screens
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.RingtoneManager
-import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import androidx.compose.animation.AnimatedContent
@@ -16,6 +15,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -46,9 +47,9 @@ import com.nexalarm.app.ui.components.WheelPicker
 import com.nexalarm.app.ui.components.rememberNotificationPermissionAction
 import com.nexalarm.app.ui.theme.*
 import com.nexalarm.app.viewmodel.TimerViewModel
+import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.sin
-import java.util.Locale
 
 @Composable
 fun TimerScreen(
@@ -73,19 +74,16 @@ fun TimerScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         NexTopBar(title = S.timer, onMenuClick = openMenu)
 
-        // 設定畫面 ↔ 計時畫面：縮放 + 淡入淡出切換動畫
         AnimatedContent(
             targetState = isSetup,
             modifier = Modifier.weight(1f),
             transitionSpec = {
                 if (targetState) {
-                    // 返回設定：計時畫面放大淡出 (1→1.1)，設定畫面縮小淡入 (0.9→1)
-                    (fadeIn(tween(400)) + scaleIn(initialScale = 0.9f, animationSpec = tween(400)))
-                        .togetherWith(fadeOut(tween(400)) + scaleOut(targetScale = 1.1f, animationSpec = tween(400)))
+                    (fadeIn(tween(300)) + scaleIn(initialScale = 0.94f, animationSpec = tween(300)))
+                        .togetherWith(fadeOut(tween(250)) + scaleOut(targetScale = 1.06f, animationSpec = tween(250)))
                 } else {
-                    // 進入計時：設定畫面縮小淡出 (1→0.9)，計時畫面縮小淡入 (1.1→1)
-                    (fadeIn(tween(400)) + scaleIn(initialScale = 1.1f, animationSpec = tween(400)))
-                        .togetherWith(fadeOut(tween(400)) + scaleOut(targetScale = 0.9f, animationSpec = tween(400)))
+                    (fadeIn(tween(300)) + scaleIn(initialScale = 1.06f, animationSpec = tween(300)))
+                        .togetherWith(fadeOut(tween(250)) + scaleOut(targetScale = 0.94f, animationSpec = tween(250)))
                 }
             },
             label = "timerTransition"
@@ -95,8 +93,10 @@ fun TimerScreen(
                     totalSec = totalSec,
                     onStart = { hours, minutes, seconds ->
                         val total = hours * 3600 + minutes * 60 + seconds
-                        if (total > 0) viewModel.setDuration(total)
-                        toggleWithPermission()
+                        if (total > 0) {
+                            viewModel.setDuration(total)
+                            toggleWithPermission()
+                        }
                     },
                     onPresetSelected = { seconds -> viewModel.setDuration(seconds) }
                 )
@@ -116,17 +116,16 @@ fun TimerScreen(
     }
 }
 
-// ── Setup State: drum pickers + preset chips + start button ──────────────────
-
 @Composable
 private fun TimerSetupContent(
     totalSec: Int,
     onStart: (hours: Int, minutes: Int, seconds: Int) -> Unit,
     onPresetSelected: (seconds: Int) -> Unit
 ) {
-    var selectedHour   by remember(totalSec) { mutableIntStateOf(totalSec / 3600) }
+    var selectedHour by remember(totalSec) { mutableIntStateOf(totalSec / 3600) }
     var selectedMinute by remember(totalSec) { mutableIntStateOf((totalSec % 3600) / 60) }
     var selectedSecond by remember(totalSec) { mutableIntStateOf(totalSec % 60) }
+    val currentTotal = selectedHour * 3600 + selectedMinute * 60 + selectedSecond
 
     Column(modifier = Modifier.fillMaxSize()) {
         Box(
@@ -137,107 +136,134 @@ private fun TimerSetupContent(
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(20.dp)
+                verticalArrangement = Arrangement.spacedBy(24.dp)
             ) {
-                // H : M : S wheel pickers
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     WheelPicker(
                         items = (0..23).toList(),
                         selectedItem = selectedHour,
                         onItemSelected = { selectedHour = it },
+                        label = S.hourLabel,
                         backgroundColor = DarkBackground,
-                        itemHeightDp = 80.dp,
-                        selectedFontSize = 72.sp,
-                        otherFontSize = 40.sp,
+                        itemHeightDp = 56.dp,
+                        selectedFontSize = 48.sp,
+                        otherFontSize = 26.sp,
                         showDividers = false,
-                        pickerWidth = 100.dp
+                        pickerWidth = 88.dp
+                    )
+                    Text(
+                        text = ":",
+                        fontSize = 36.sp,
+                        fontWeight = FontWeight.Light,
+                        color = TextTertiary,
+                        modifier = Modifier.padding(horizontal = 4.dp).offset(y = 10.dp)
                     )
                     WheelPicker(
                         items = (0..59).toList(),
                         selectedItem = selectedMinute,
                         onItemSelected = { selectedMinute = it },
+                        label = S.minuteLabel,
                         backgroundColor = DarkBackground,
-                        itemHeightDp = 80.dp,
-                        selectedFontSize = 72.sp,
-                        otherFontSize = 40.sp,
+                        itemHeightDp = 56.dp,
+                        selectedFontSize = 48.sp,
+                        otherFontSize = 26.sp,
                         showDividers = false,
-                        pickerWidth = 100.dp
+                        pickerWidth = 88.dp
+                    )
+                    Text(
+                        text = ":",
+                        fontSize = 36.sp,
+                        fontWeight = FontWeight.Light,
+                        color = TextTertiary,
+                        modifier = Modifier.padding(horizontal = 4.dp).offset(y = 10.dp)
                     )
                     WheelPicker(
                         items = (0..59).toList(),
                         selectedItem = selectedSecond,
                         onItemSelected = { selectedSecond = it },
+                        label = S.secondLabel,
                         backgroundColor = DarkBackground,
-                        itemHeightDp = 80.dp,
-                        selectedFontSize = 72.sp,
-                        otherFontSize = 40.sp,
+                        itemHeightDp = 56.dp,
+                        selectedFontSize = 48.sp,
+                        otherFontSize = 26.sp,
                         showDividers = false,
-                        pickerWidth = 100.dp
+                        pickerWidth = 88.dp
                     )
                 }
 
-                // Preset chips
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
-                        .padding(start = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    listOf(1 to 60, 5 to 300, 10 to 600, 30 to 1800, 60 to 3600).forEach { (mins, seconds) ->
+                    listOf(1 to 60, 5 to 300, 10 to 600, 15 to 900, 30 to 1800, 60 to 3600).forEach { (mins, seconds) ->
+                        val isCurrentPreset = currentTotal == seconds
                         Box(
                             modifier = Modifier
-                                .nexGlassSurface(NexCornerRadius.control)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (isCurrentPreset) AccentDim else DarkSurface)
+                                .border(
+                                    width = 1.dp,
+                                    color = if (isCurrentPreset) PrimaryBlue else DarkBorder.copy(alpha = 0.5f),
+                                    shape = RoundedCornerShape(999.dp)
+                                )
                                 .clickable { onPresetSelected(seconds) }
-                                .padding(horizontal = 16.dp, vertical = 7.dp)
+                                .padding(horizontal = 15.dp, vertical = 8.dp)
                         ) {
                             Text(
-                                S.timerPreset(mins),
+                                text = S.timerPreset(mins),
                                 fontSize = 13.sp,
-                                color = TextPrimary,
+                                fontWeight = if (isCurrentPreset) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isCurrentPreset) PrimaryBlue else TextSecondary,
                                 maxLines = 1,
                                 softWrap = false
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.width(16.dp))
                 }
             }
         }
 
-        // Pill Start button
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 40.dp, vertical = 32.dp),
+                .padding(horizontal = 40.dp, vertical = 28.dp),
             contentAlignment = Alignment.Center
         ) {
-            Box(
+            Button(
+                onClick = { onStart(selectedHour, selectedMinute, selectedSecond) },
+                enabled = currentTotal > 0,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(60.dp)
-                    .clip(RoundedCornerShape(NexCornerRadius.control))
-                    .background(PrimaryBlue)
-                    .clickable { onStart(selectedHour, selectedMinute, selectedSecond) },
-                contentAlignment = Alignment.Center
+                    .height(56.dp),
+                shape = RoundedCornerShape(NexCornerRadius.control),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = PrimaryBlue,
+                    contentColor = TextOnPrimary,
+                    disabledContainerColor = DarkSurface,
+                    disabledContentColor = TextTertiary
+                )
             ) {
                 Icon(
                     imageVector = Icons.Default.PlayArrow,
                     contentDescription = S.start,
-                    tint = TextOnPrimary,
-                    modifier = Modifier.size(30.dp)
+                    modifier = Modifier.size(26.dp)
                 )
+                Spacer(Modifier.width(6.dp))
+                Text(S.start, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
 }
-
-// ── Running/Paused/Finished State: continuous arc ring + control buttons ──────
 
 @Composable
 private fun TimerRunningContent(
@@ -252,9 +278,9 @@ private fun TimerRunningContent(
 ) {
     val progress = if (totalSec > 0) remainingSec.toFloat() / totalSec.toFloat() else 1f
     val ringColor = if (isFinished) LapFast else PrimaryBlue
+    val trackColor = DarkBorder.copy(alpha = 0.45f)
     var showEditDialog by remember { mutableStateOf(false) }
 
-    // 平滑動畫：每秒跳動改為 950ms 線性過渡，視覺更流暢
     val animatedProgress by animateFloatAsState(
         targetValue = progress,
         animationSpec = tween(durationMillis = 950, easing = LinearEasing),
@@ -270,126 +296,128 @@ private fun TimerRunningContent(
         ) {
             Box(
                 modifier = Modifier
-                    .size(312.dp)
-                    .nexGlassSurface(156.dp, elevated = true),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(280.dp)
-                        .drawBehind {
-                            val strokeWidth = 6.dp.toPx()
-                            // 圓環半徑（留出 stroke 寬度的空間避免裁切）
-                            val ringRadius = size.minDimension / 2f - strokeWidth / 2f - 4.dp.toPx()
-                            val topLeft = Offset(center.x - ringRadius, center.y - ringRadius)
-                            val ringSize = Size(ringRadius * 2f, ringRadius * 2f)
+                    .size(284.dp)
+                    .drawBehind {
+                        val strokeWidth = 7.dp.toPx()
+                        val ringRadius = size.minDimension / 2f - strokeWidth / 2f - 4.dp.toPx()
+                        val topLeft = Offset(center.x - ringRadius, center.y - ringRadius)
+                        val ringSize = Size(ringRadius * 2f, ringRadius * 2f)
 
-                            // 背景灰色圓環（完整 360°）
+                        drawArc(
+                            color = trackColor,
+                            startAngle = -90f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+                            topLeft = topLeft,
+                            size = ringSize
+                        )
+
+                        val sweepAngle = 360f * animatedProgress
+                        if (sweepAngle > 0f) {
                             drawArc(
-                                color = DarkSurface,
+                                color = ringColor,
                                 startAngle = -90f,
-                                sweepAngle = 360f,
+                                sweepAngle = sweepAngle,
                                 useCenter = false,
                                 style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
                                 topLeft = topLeft,
                                 size = ringSize
                             )
 
-                            // 藍色進度弧（從頂部順時針，隨時間減少）
-                            val sweepAngle = 360f * animatedProgress
-                            if (sweepAngle > 0f) {
-                                drawArc(
-                                    color = ringColor,
-                                    startAngle = -90f,
-                                    sweepAngle = sweepAngle,
-                                    useCenter = false,
-                                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-                                    topLeft = topLeft,
-                                    size = ringSize
-                                )
-
-                                // 圓點：位於進度弧末端，隨剩餘時間滑動
-                                val dotAngleRad = Math.toRadians(-90.0 + 360.0 * animatedProgress)
-                                val dotX = center.x + ringRadius * cos(dotAngleRad).toFloat()
-                                val dotY = center.y + ringRadius * sin(dotAngleRad).toFloat()
-                                drawCircle(
-                                    color = ringColor,
-                                    radius = strokeWidth / 2f + 2.dp.toPx(),
-                                    center = Offset(dotX, dotY)
-                                )
-                            }
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = if (!isRunning && !isFinished) Modifier.clickable { showEditDialog = true } else Modifier
-                    ) {
-                        Text(
-                            text = formatTimer(remainingSec),
-                            fontSize = 48.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = TextPrimary,
-                            letterSpacing = 0.sp
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = when {
-                                isFinished -> S.timeUp
-                                else -> formatTotalDuration(totalSec)
-                            },
-                            fontSize = 13.sp,
-                            color = TextSecondary
-                        )
+                            val dotAngleRad = Math.toRadians(-90.0 + 360.0 * animatedProgress)
+                            val dotX = center.x + ringRadius * cos(dotAngleRad).toFloat()
+                            val dotY = center.y + ringRadius * sin(dotAngleRad).toFloat()
+                            drawCircle(
+                                color = ringColor,
+                                radius = strokeWidth / 2f + 2.dp.toPx(),
+                                center = Offset(dotX, dotY)
+                            )
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = if (!isRunning && !isFinished) {
+                        Modifier
+                            .clip(RoundedCornerShape(NexCornerRadius.control))
+                            .clickable { showEditDialog = true }
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                    } else {
+                        Modifier
                     }
+                ) {
+                    Text(
+                        text = formatTimer(remainingSec),
+                        fontSize = 46.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextPrimary,
+                        letterSpacing = (-0.5).sp,
+                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = when {
+                            isFinished -> S.timeUp
+                            !isRunning -> S.tapToEdit
+                            else -> formatTotalDuration(totalSec)
+                        },
+                        fontSize = 13.sp,
+                        color = if (isFinished) LapFast else TextSecondary
+                    )
                 }
             }
         }
 
-        // +1 分鐘快速新增（計時中才顯示）
         if (isRunning) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 4.dp),
+                    .padding(bottom = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Box(
                     modifier = Modifier
-                        .nexGlassSurface(NexCornerRadius.control)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(AccentDim)
                         .clickable { onAddOneMinute() }
-                        .padding(horizontal = 24.dp, vertical = 8.dp)
+                        .padding(horizontal = 22.dp, vertical = 8.dp)
                 ) {
-                    Text(S.addOneMinute, fontSize = 13.sp, color = PrimaryBlue)
+                    Text(
+                        text = S.addOneMinute,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = PrimaryBlue
+                    )
                 }
             }
         }
 
-        // Stop + Pause/Resume buttons
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 56.dp, end = 56.dp, top = 12.dp, bottom = 32.dp),
+                .padding(start = 56.dp, end = 56.dp, top = 8.dp, bottom = 28.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(72.dp)
-                    .nexGlassSurface(36.dp)
+                    .size(68.dp)
+                    .nexGlassSurface(34.dp, elevated = true)
                     .clickable { onReset() },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Default.Stop,
                     contentDescription = S.reset,
-                    tint = PrimaryBlue,
-                    modifier = Modifier.size(28.dp)
+                    tint = TextPrimary,
+                    modifier = Modifier.size(26.dp)
                 )
             }
             Box(
                 modifier = Modifier
-                    .size(72.dp)
+                    .size(68.dp)
                     .clip(CircleShape)
                     .background(PrimaryBlue)
                     .clickable { onToggle() },
@@ -405,7 +433,6 @@ private fun TimerRunningContent(
         }
     }
 
-    // 暫停時點擊數字可修改時間
     if (showEditDialog) {
         TimeEditDialog(
             currentSeconds = totalSec,
@@ -414,8 +441,6 @@ private fun TimerRunningContent(
         )
     }
 }
-
-// ── Shared Composables ────────────────────────────────────────────────────────
 
 @Composable
 private fun TimeEditDialog(
@@ -429,12 +454,14 @@ private fun TimeEditDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(NexCornerRadius.card),
         title = {
             Text(
                 S.setTime,
                 color = TextPrimary,
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.fillMaxWidth(),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                textAlign = TextAlign.Center
             )
         },
         text = {
@@ -448,7 +475,8 @@ private fun TimeEditDialog(
                     selectedItem = selectedHour,
                     onItemSelected = { selectedHour = it },
                     label = S.hourLabel,
-                    backgroundColor = DarkCard
+                    backgroundColor = DarkSurface,
+                    pickerWidth = 72.dp
                 )
                 Text(
                     text = ":",
@@ -462,7 +490,8 @@ private fun TimeEditDialog(
                     selectedItem = selectedMinute,
                     onItemSelected = { selectedMinute = it },
                     label = S.minuteLabel,
-                    backgroundColor = DarkCard
+                    backgroundColor = DarkSurface,
+                    pickerWidth = 72.dp
                 )
                 Text(
                     text = ":",
@@ -476,7 +505,8 @@ private fun TimeEditDialog(
                     selectedItem = selectedSecond,
                     onItemSelected = { selectedSecond = it },
                     label = S.secondLabel,
-                    backgroundColor = DarkCard
+                    backgroundColor = DarkSurface,
+                    pickerWidth = 72.dp
                 )
             }
         },
@@ -486,21 +516,19 @@ private fun TimeEditDialog(
                 if (total > 0) onConfirm(total)
                 onDismiss()
             }) {
-                Text(S.confirm)
+                Text(S.confirm, color = PrimaryBlue, fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(S.cancel)
+                Text(S.cancel, color = TextSecondary)
             }
         },
-        containerColor = DarkCard,
+        containerColor = DarkSurface,
         titleContentColor = TextPrimary,
         textContentColor = TextPrimary
     )
 }
-
-// ── Pure helpers ──────────────────────────────────────────────────────────────
 
 private fun formatTimer(totalSeconds: Int): String {
     val hours = totalSeconds / 3600
@@ -512,6 +540,8 @@ private fun formatTimer(totalSeconds: Int): String {
 private fun formatTotalDuration(totalSeconds: Int): String = S.totalDuration(totalSeconds)
 
 private fun playTimerFinishAlert(context: Context) {
+    if (com.nexalarm.app.data.SettingsManager(context).isMeetingMode) return
+
     try {
         val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
         val ringtone = RingtoneManager.getRingtone(context, uri)

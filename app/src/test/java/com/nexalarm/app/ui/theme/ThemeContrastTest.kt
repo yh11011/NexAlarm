@@ -23,6 +23,8 @@ class ThemeContrastTest {
             assertTrue("${theme.id} tertiary text on surface", contrastRatio(colors.textTertiary, colors.surface) >= 4.5)
             assertTrue("${theme.id} tertiary text on card", contrastRatio(colors.textTertiary, colors.card) >= 4.5)
             assertTrue("${theme.id} border", contrastRatio(colors.border, colors.background) >= 1.5)
+            assertTrue("${theme.id} onPrimary on primary", contrastRatio(colors.onPrimary, colors.primary) >= 4.5)
+            assertTrue("${theme.id} onPrimary on danger", contrastRatio(colors.onPrimary, colors.danger) >= 4.5)
         }
     }
 }

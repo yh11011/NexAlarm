@@ -7,20 +7,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Alarm
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,18 +20,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nexalarm.app.service.RingingAlarmState
-import com.nexalarm.app.ui.theme.DangerRed
-import com.nexalarm.app.ui.theme.DarkCard
-import com.nexalarm.app.ui.theme.NexCornerRadius
-import com.nexalarm.app.ui.theme.PrimaryBlue
-import com.nexalarm.app.ui.theme.S
-import com.nexalarm.app.ui.theme.TextOnPrimary
-import com.nexalarm.app.ui.theme.TextPrimary
+import com.nexalarm.app.ui.theme.*
 
-/**
- * 應用內頂部常駐極簡響鈴橫幅：
- * 左側顯示鬧鐘標題／行程群組名稱（無標題時顯示時間 HH:mm），右側維持「延後／關閉」兩顆按鈕。
- */
 @Composable
 fun ActiveRingingBanner(
     ringingState: RingingAlarmState?,
@@ -60,12 +41,12 @@ fun ActiveRingingBanner(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(horizontal = 16.dp, vertical = 6.dp)
                 .clickable { onOpenFullScreen(state) },
             shape = RoundedCornerShape(NexCornerRadius.card),
             color = DarkCard,
             border = BorderStroke(1.dp, PrimaryBlue.copy(alpha = 0.55f)),
-            shadowElevation = 4.dp,
+            shadowElevation = 2.dp,
         ) {
             Row(
                 modifier = Modifier
@@ -74,14 +55,22 @@ fun ActiveRingingBanner(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                Icon(
+                    imageVector = Icons.Default.Alarm,
+                    contentDescription = null,
+                    tint = PrimaryBlue,
+                    modifier = Modifier.size(20.dp)
+                )
+
                 Text(
                     text = state.displayLabel,
                     modifier = Modifier.weight(1f),
-                    fontSize = if (isShowingTime) 24.sp else 17.sp,
+                    fontSize = if (isShowingTime) 22.sp else 16.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                 )
 
                 if (state.snoozeEnabled) {
@@ -89,8 +78,8 @@ fun ActiveRingingBanner(
                         onClick = { onSnooze(state) },
                         modifier = Modifier.heightIn(min = 36.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        border = BorderStroke(1.dp, PrimaryBlue.copy(alpha = 0.5f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryBlue),
+                        border = BorderStroke(1.dp, DarkBorder),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
                         shape = RoundedCornerShape(NexCornerRadius.control),
                     ) {
                         Text(
@@ -111,7 +100,6 @@ fun ActiveRingingBanner(
                     ),
                     shape = RoundedCornerShape(NexCornerRadius.control),
                 ) {
-                    Spacer(modifier = Modifier.width(0.dp))
                     Text(
                         text = S.dismissAction,
                         fontSize = 13.sp,

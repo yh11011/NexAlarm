@@ -12,6 +12,10 @@ val LapSlow = Color(0xFFEA4335)
 /** 快捷取得當前主題色彩集 */
 private fun t(): ThemeColors = AppSettingsProvider.currentThemeMutableState.value.colors()
 
+/** 快捷取得當前主題的視覺版面規格（插畫與遮罩不透明度） */
+val CurrentThemeVisualSpec: ThemeVisualSpec
+    get() = AppSettingsProvider.currentThemeMutableState.value.visualSpec()
+
 val PrimaryBlue: Color       get() = t().primary
 val TextOnPrimary: Color     get() = t().onPrimary
 val PrimaryBlueVariant: Color get() = t().primaryVariant

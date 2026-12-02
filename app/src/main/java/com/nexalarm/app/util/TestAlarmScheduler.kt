@@ -41,7 +41,8 @@ object TestAlarmScheduler {
                 context,
                 TEST_REQUEST_CODE,
                 Intent(context, MainActivity::class.java),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                NotificationHelper.creatorBackgroundActivityOptions()
             )
             alarmManager.setAlarmClock(
                 AlarmManager.AlarmClockInfo(plan.triggerAtMs, showIntent),

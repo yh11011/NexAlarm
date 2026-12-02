@@ -10,22 +10,23 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Alarm
-import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Snooze
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
@@ -33,29 +34,15 @@ import com.nexalarm.app.data.database.NexAlarmDatabase
 import com.nexalarm.app.data.model.AlarmEntity
 import com.nexalarm.app.receiver.AlarmReceiver
 import com.nexalarm.app.service.AlarmService
-import com.nexalarm.app.ui.theme.DarkBackground
-import com.nexalarm.app.ui.theme.DarkBorder
-import com.nexalarm.app.ui.theme.DarkCard
-import com.nexalarm.app.ui.theme.NexAlarmTheme
-import com.nexalarm.app.ui.theme.NexCornerRadius
-import com.nexalarm.app.ui.theme.PrimaryBlue
-import com.nexalarm.app.ui.theme.S
-import com.nexalarm.app.ui.theme.TextOnPrimary
-import com.nexalarm.app.ui.theme.TextPrimary
-import com.nexalarm.app.ui.theme.TextSecondary
+import com.nexalarm.app.ui.theme.*
 import com.nexalarm.app.util.AlarmPresentationPolicy
+import java.util.Calendar
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Calendar
-import java.util.Locale
 
-/**
- * 全螢幕鬧鐘觸發 Activity
- * 在鎖定螢幕或使用者點擊通知時顯示全螢幕鬧鐘介面。
- * launchMode="singleInstance"：系統保證只有一個實例，後續鬧鐘觸發透過 onNewIntent 與 StateFlow 傳入。
- */
 class AlarmRingingActivity : ComponentActivity() {
 
     companion object {
@@ -67,7 +54,6 @@ class AlarmRingingActivity : ComponentActivity() {
             }
     }
 
-    // Compose-observable state：讓 onNewIntent 與 AlarmService.ringingState 能即時更新 UI
     private val activeAlarmId = mutableLongStateOf(-1L)
     private val activeAlarmTitle = mutableStateOf("")
 
@@ -75,7 +61,6 @@ class AlarmRingingActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
-        // 喚醒螢幕 + 在鎖定畫面上方顯示
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
@@ -92,8 +77,6 @@ class AlarmRingingActivity : ComponentActivity() {
 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-        // 鎖定畫面下攔截返回手勢，避免手誤側滑關掉全螢幕卻找不到地方關鬧鐘；
-        // 已解鎖狀態則允許返回退回橫幅通知模式。
         onBackPressedDispatcher.addCallback(
             this,
             object : OnBackPressedCallback(true) {
@@ -108,7 +91,6 @@ class AlarmRingingActivity : ComponentActivity() {
 
         updateFromIntent(intent)
 
-        // 訂閱 AlarmService.ringingState：當使用者從通知欄按下關閉／延後或滑掉通知時自動結束全螢幕
         lifecycleScope.launch {
             var observedActiveRinging = false
             AlarmService.ringingState.collect { state ->
@@ -185,7 +167,6 @@ fun AlarmRingingScreen(
 ) {
     val density = LocalDensity.current
 
-    // Current time, ticking every second
     var now by remember { mutableStateOf(Calendar.getInstance()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -199,7 +180,17 @@ fun AlarmRingingScreen(
     val dismissThresholdPx = with(density) { 100.dp.toPx() }
     var swipeDelta by remember { mutableFloatStateOf(0f) }
 
-    Box(
+    val hasIllustration = CurrentThemeVisualSpec.hasIllustration
+    val heroTextShadow = if (hasIllustration) {
+        Shadow(
+            color = DarkBackground.copy(alpha = 0.55f),
+            offset = Offset(0f, 2f),
+            blurRadius = 10f
+        )
+    } else null
+
+    NexBackground(
+        slot = NexBackgroundSlot.RINGING,
         modifier = Modifier
             .fillMaxSize()
             .pointerInput(Unit) {
@@ -212,151 +203,120 @@ fun AlarmRingingScreen(
                 ) { _, dragAmount -> swipeDelta += dragAmount }
             }
     ) {
-        // ── Background ──────────────────────────────────────────────────────
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(DarkBackground)
-        )
-
-        // ── Content ──────────────────────────────────────────────────────────
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .systemBarsPadding(),
+                .systemBarsPadding()
+                .padding(horizontal = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(modifier = Modifier.weight(0.28f))
+            Spacer(modifier = Modifier.weight(0.32f))
 
-            // Current time
+            val month = now.get(Calendar.MONTH) + 1
+            val day = now.get(Calendar.DAY_OF_MONTH)
+            val dow = now.get(Calendar.DAY_OF_WEEK)
+            Text(
+                text = S.ringingDate(month, day, dow),
+                fontSize = 15.sp,
+                color = TextSecondary,
+                style = LocalTextStyle.current.copy(shadow = heroTextShadow)
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
             val hour = now.get(Calendar.HOUR_OF_DAY)
             val minute = now.get(Calendar.MINUTE)
             Text(
                 text = String.format(Locale.getDefault(), "%02d:%02d", hour, minute),
-                fontSize = 88.sp,
-                fontWeight = FontWeight.Medium,
+                fontSize = 84.sp,
+                fontWeight = FontWeight.SemiBold,
                 color = TextPrimary,
-                letterSpacing = 0.sp
-            )
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            // Date
-            val month = now.get(Calendar.MONTH) + 1
-            val day = now.get(Calendar.DAY_OF_MONTH)
-            val dowNames = listOf("", "日", "一", "二", "三", "四", "五", "六")
-            Text(
-                text = "${month}月${day}日 星期${dowNames[now.get(Calendar.DAY_OF_WEEK)]}",
-                fontSize = 16.sp,
-                color = TextSecondary
+                letterSpacing = (-2).sp,
+                style = LocalTextStyle.current.copy(
+                    fontFeatureSettings = "tnum",
+                    shadow = heroTextShadow
+                )
             )
 
             val displayTitle = alarm?.title?.takeIf { it.isNotBlank() }
                 ?: fallbackTitle.takeIf { it.isNotBlank() }
             if (displayTitle != null) {
+                Spacer(modifier = Modifier.height(14.dp))
                 Text(
                     text = displayTitle,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Medium,
                     color = TextPrimary,
-                    modifier = Modifier.padding(top = 18.dp, start = 32.dp, end = 32.dp)
+                    textAlign = TextAlign.Center,
+                    style = LocalTextStyle.current.copy(shadow = heroTextShadow)
                 )
             }
 
             Spacer(modifier = Modifier.weight(1f))
 
-            // ── Snooze card（僅在貪睡功能啟用時顯示）────────────────────────
-            if (snoozeEnabled) {
-                Surface(
-                    onClick = onSnooze,
-                    modifier = Modifier
-                        .padding(horizontal = 36.dp)
-                        .fillMaxWidth()
-                        .height(72.dp),
-                    shape = RoundedCornerShape(NexCornerRadius.card),
-                    color = DarkCard,
-                    border = BorderStroke(1.dp, DarkBorder),
-                    shadowElevation = 0.dp
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
+            // Accessible tap controls (paired with vertical swipe gesture)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                if (snoozeEnabled) {
+                    OutlinedButton(
+                        onClick = onSnooze,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(60.dp),
+                        shape = RoundedCornerShape(NexCornerRadius.card),
+                        border = BorderStroke(1.dp, DarkBorder),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = DarkCard.copy(alpha = 0.94f),
+                            contentColor = TextPrimary
+                        )
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Alarm,
+                            imageVector = Icons.Default.Snooze,
                             contentDescription = null,
-                            tint = TextPrimary,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(22.dp)
                         )
-                        Spacer(modifier = Modifier.width(12.dp))
+                        Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = S.snoozeReminder(snoozeMin),
-                            color = TextPrimary,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Medium
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
-            }
 
-            // ── Save card（僅對一般鬧鐘顯示）──────────────────────────────
-            if (alarm != null && alarm.folderId == null) {
-                Spacer(modifier = Modifier.height(12.dp))
-                Surface(
-                    onClick = onSave,
+                Button(
+                    onClick = onDismiss,
                     modifier = Modifier
-                        .padding(horizontal = 36.dp)
                         .fillMaxWidth()
-                        .height(56.dp),
-                    shape = RoundedCornerShape(NexCornerRadius.control),
-                    color = PrimaryBlue,
-                    shadowElevation = 0.dp
+                        .height(60.dp),
+                    shape = RoundedCornerShape(NexCornerRadius.card),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = PrimaryBlue,
+                        contentColor = TextOnPrimary
+                    )
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Text(
+                        text = S.dismissAction,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                if (alarm != null && alarm.folderId == null && !alarm.isRecurring && !alarm.keepAfterRinging) {
+                    TextButton(onClick = onSave) {
                         Text(
-                            text = S.save,
-                            color = TextOnPrimary,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium
+                            text = S.dismissAndKeep,
+                            color = TextSecondary,
+                            fontSize = 14.sp
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(52.dp))
-
-            // ── Dismiss: bouncing arrow + label ──────────────────────────────
-            val infiniteTransition = rememberInfiniteTransition(label = "arrow")
-            val arrowOffset by infiniteTransition.animateFloat(
-                initialValue = 0f,
-                targetValue = -7f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(700, easing = FastOutSlowInEasing),
-                    repeatMode = RepeatMode.Reverse
-                ),
-                label = "arrowBounce"
-            )
-            Icon(
-                imageVector = Icons.Default.KeyboardArrowUp,
-                contentDescription = S.slideToClose,
-                tint = TextSecondary,
-                modifier = Modifier
-                    .size(28.dp)
-                    .offset(y = arrowOffset.dp)
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = S.slideToClose,
-                color = TextSecondary,
-                fontSize = 15.sp
-            )
-
-            Spacer(modifier = Modifier.height(44.dp))
+            Spacer(modifier = Modifier.height(40.dp))
         }
     }
 }

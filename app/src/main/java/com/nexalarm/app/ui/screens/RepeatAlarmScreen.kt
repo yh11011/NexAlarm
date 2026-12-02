@@ -3,6 +3,7 @@ package com.nexalarm.app.ui.screens
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.*
@@ -15,6 +16,7 @@ import androidx.compose.ui.unit.sp
 import com.nexalarm.app.data.model.AlarmEntity
 import com.nexalarm.app.data.model.FolderEntity
 import com.nexalarm.app.ui.components.AlarmCard
+import com.nexalarm.app.ui.components.NexEmptyState
 import com.nexalarm.app.ui.components.rememberCountdownText
 import com.nexalarm.app.ui.theme.*
 
@@ -31,41 +33,40 @@ fun RepeatAlarmScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Header
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 20.dp, end = 20.dp, top = 14.dp),
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = S.repeat,
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = TextPrimary,
-                    letterSpacing = (-0.3).sp
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextPrimary
                 )
             }
 
-            // Countdown
             if (countdown.isNotEmpty()) {
                 Text(
                     text = countdown,
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.Normal,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Medium,
                     color = TextPrimary,
-                    letterSpacing = (-0.2).sp,
-                    modifier = Modifier.padding(start = 20.dp, top = 22.dp, bottom = 26.dp)
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
                 )
             }
 
-            // Alarm list
             if (repeatAlarms.isEmpty()) {
-                EmptyState(emoji = "🔁", title = S.noRepeatAlarms, subtitle = S.tapPlusToAdd)
+                NexEmptyState(
+                    title = S.noRepeatAlarms,
+                    subtitle = S.tapPlusToAdd,
+                    modifier = Modifier.weight(1f)
+                )
             } else {
                 LazyColumn(
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.weight(1f)
                 ) {
@@ -77,22 +78,19 @@ fun RepeatAlarmScreen(
                             onToggle = { onAlarmToggle(alarm) }
                         )
                     }
-                    item { Spacer(modifier = Modifier.height(90.dp)) }
                 }
             }
         }
 
-        // FAB
         FloatingActionButton(
             onClick = onAddClick,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(16.dp),
             containerColor = PrimaryBlue,
-            shape = androidx.compose.foundation.shape.CircleShape
+            shape = RoundedCornerShape(16.dp)
         ) {
             Icon(Icons.Default.Add, contentDescription = S.newAlarm, tint = TextOnPrimary)
         }
     }
 }
-

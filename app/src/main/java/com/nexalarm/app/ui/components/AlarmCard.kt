@@ -1,20 +1,23 @@
 ﻿package com.nexalarm.app.ui.components
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nexalarm.app.data.model.AlarmEntity
 import com.nexalarm.app.data.model.FolderEntity
 import com.nexalarm.app.ui.theme.*
 import java.util.Locale
+
 @Composable
 fun AlarmCard(
     alarm: AlarmEntity,
@@ -22,13 +25,16 @@ fun AlarmCard(
     onClick: () -> Unit,
     onToggle: () -> Unit,
     showToggle: Boolean = true,
+    groupEnabled: Boolean = true
 ) {
+    val active = alarm.isEnabled && groupEnabled
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .nexGlassSurface(NexCornerRadius.card, elevated = alarm.isEnabled)
+            .nexGlassSurface(NexCornerRadius.card, elevated = active)
             .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 18.dp)
+            .padding(horizontal = 18.dp, vertical = 16.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -38,46 +44,55 @@ fun AlarmCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = String.format(Locale.getDefault(), "%02d:%02d", alarm.hour, alarm.minute),
-                    fontSize = 48.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = if (alarm.isEnabled) TextPrimary else TextSecondary,
-                    letterSpacing = 0.sp,
-                    lineHeight = 52.sp
+                    fontSize = 42.sp,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (active) TextPrimary else TextTertiary,
+                    letterSpacing = (-0.5).sp,
+                    lineHeight = 46.sp,
+                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = alarm.title.ifBlank { S.alarmDefaultTitle },
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (folder != null) {
-                        Box(
-                            modifier = Modifier
-                                .background(AccentDim, RoundedCornerShape(6.dp))
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                        ) {
-                            Text(
-                                text = folder.name,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = SecondaryBlue
-                            )
-                        }
+                    if (alarm.title.isNotBlank()) {
+                        Text(
+                            text = alarm.title,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (active) TextPrimary else TextTertiary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
                     }
                     Text(
                         text = formatRepeatDays(alarm),
                         fontSize = 13.sp,
-                        color = TextTertiary,
-                        maxLines = 1
+                        color = if (active) TextSecondary else TextTertiary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+                    if (folder != null) {
+                        Box(
+                            modifier = Modifier
+                                .background(
+                                    if (active) AccentDim else DarkSurface,
+                                    RoundedCornerShape(6.dp)
+                                )
+                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = folder.name,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = if (active) PrimaryBlue else TextTertiary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
             if (showToggle) {
@@ -89,6 +104,7 @@ fun AlarmCard(
         }
     }
 }
+
 fun formatRepeatDays(alarm: AlarmEntity): String {
     alarm.scheduledDate?.let { return it }
     val days = alarm.repeatDays

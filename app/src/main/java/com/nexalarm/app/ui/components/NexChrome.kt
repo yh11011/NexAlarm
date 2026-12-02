@@ -1,8 +1,11 @@
 package com.nexalarm.app.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Menu
@@ -14,40 +17,34 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.nexalarm.app.ui.theme.AccentDim
-import com.nexalarm.app.ui.theme.NexCornerRadius
-import com.nexalarm.app.ui.theme.PrimaryBlue
-import com.nexalarm.app.ui.theme.S
-import com.nexalarm.app.ui.theme.TextOnPrimary
-import com.nexalarm.app.ui.theme.TextPrimary
-import com.nexalarm.app.ui.theme.TextSecondary
-import com.nexalarm.app.ui.theme.TextTertiary
-import com.nexalarm.app.ui.theme.nexGlassSurface
+import com.nexalarm.app.ui.theme.*
 
+/**
+ * Clean, borderless top app bar following modern Android utility design.
+ * Replaces the heavy bordered pill bar so content takes visual priority.
+ */
 @Composable
 fun NexTopBar(
     title: String,
     onMenuClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    trailing: @Composable RowScope.() -> Unit = {}
 ) {
-    Box(
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
             .height(56.dp)
-            .nexGlassSurface(NexCornerRadius.panel)
+            .padding(start = 6.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        IconButton(
-            onClick = onMenuClick,
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .padding(start = 4.dp)
-        ) {
+        IconButton(onClick = onMenuClick) {
             Icon(
                 Icons.Default.Menu,
                 contentDescription = S.menu,
@@ -55,62 +52,68 @@ fun NexTopBar(
                 modifier = Modifier.size(24.dp)
             )
         }
+        Spacer(modifier = Modifier.width(4.dp))
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium,
+            fontSize = 20.sp,
             fontWeight = FontWeight.SemiBold,
             color = TextPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .align(Alignment.Center)
-                .padding(horizontal = 64.dp)
+            modifier = Modifier.weight(1f)
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            content = trailing
         )
     }
 }
 
+/**
+ * Unified secondary-screen top bar with back navigation, optional subtitle, and trailing action.
+ */
 @Composable
 fun NexBackTopBar(
     title: String,
     subtitle: String? = null,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     trailing: @Composable BoxScope.() -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    Box(
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-            .nexGlassSurface(NexCornerRadius.panel)
-            .padding(horizontal = 6.dp, vertical = 6.dp)
+            .heightIn(min = 56.dp)
+            .padding(start = if (onBack != null) 6.dp else 20.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        IconButton(
-            onClick = onBack,
-            modifier = Modifier.align(Alignment.CenterStart)
-        ) {
-            Icon(
-                Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = S.back,
-                tint = TextPrimary,
-                modifier = Modifier.size(22.dp)
-            )
+        if (onBack != null) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = S.back,
+                    tint = TextPrimary,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(4.dp))
         }
         Column(
             modifier = Modifier
-                .align(Alignment.CenterStart)
-                .padding(start = 52.dp, end = 76.dp),
+                .weight(1f)
+                .padding(end = 12.dp),
             verticalArrangement = Arrangement.Center
         ) {
             Text(
                 text = title,
-                fontSize = 18.sp,
+                fontSize = 19.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            if (subtitle != null) {
-                Spacer(modifier = Modifier.height(2.dp))
+            if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
                     fontSize = 12.sp,
@@ -121,9 +124,123 @@ fun NexBackTopBar(
             }
         }
         Box(
-            modifier = Modifier.align(Alignment.CenterEnd),
+            contentAlignment = Alignment.CenterEnd,
             content = trailing
         )
+    }
+}
+
+/**
+ * Clean, card-free empty state used consistently across Alarms, Schedule Groups, and Group Details.
+ * Displays calm centered typography directly on the page canvas with zero decorative box clutter.
+ */
+@Composable
+fun NexEmptyState(
+    title: String,
+    subtitle: String? = null,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 32.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier.offset(y = (-20).dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = title,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
+                color = TextSecondary,
+                textAlign = TextAlign.Center
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    fontSize = 13.sp,
+                    color = TextTertiary,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Reusable segmented control for 2-3 mutually exclusive view/setting modes.
+ */
+@Composable
+fun NexSegmentedRow(
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(NexCornerRadius.control))
+            .background(DarkSurface)
+            .border(1.dp, DarkBorder.copy(alpha = 0.5f), RoundedCornerShape(NexCornerRadius.control))
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        options.forEachIndexed { index, label ->
+            val selected = index == selectedIndex
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(NexCornerRadius.compact))
+                    .background(if (selected) PrimaryBlue else Color.Transparent)
+                    .clickable { onSelect(index) }
+                    .padding(vertical = 9.dp, horizontal = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = label,
+                    fontSize = 14.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (selected) TextOnPrimary else TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Section label used across Settings, Alarm Edit, and Account screens.
+ */
+@Composable
+fun NexSectionHeader(
+    title: String,
+    trailing: String? = null,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelSmall,
+            color = TextTertiary
+        )
+        if (!trailing.isNullOrBlank()) {
+            Text(
+                text = trailing,
+                fontSize = 12.sp,
+                color = TextTertiary
+            )
+        }
     }
 }
 
@@ -136,7 +253,7 @@ fun NexIconBadge(
 ) {
     Box(
         modifier = modifier
-            .size(38.dp)
+            .size(36.dp)
             .clip(CircleShape)
             .background(if (selected) PrimaryBlue else AccentDim),
         contentAlignment = Alignment.Center
@@ -145,7 +262,7 @@ fun NexIconBadge(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = if (selected) TextOnPrimary else PrimaryBlue,
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier.size(19.dp)
         )
     }
 }
@@ -162,18 +279,19 @@ fun NexMetricCard(
             .nexGlassSurface(NexCornerRadius.card, elevated = elevated)
             .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = value,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Medium,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.SemiBold,
                 color = TextPrimary,
-                maxLines = 1
+                maxLines = 1,
+                style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum")
             )
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = TextTertiary,
+                fontSize = 12.sp,
+                color = TextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

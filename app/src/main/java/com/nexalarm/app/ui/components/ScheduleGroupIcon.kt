@@ -17,24 +17,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.nexalarm.app.ui.theme.PrimaryBlue
+import com.nexalarm.app.ui.theme.isAppEnglish
 
 data class ScheduleGroupIconOption(
     val id: String,
     val label: String,
+    val labelEn: String,
     val icon: ImageVector
-)
+) {
+    val displayLabel: String get() = if (isAppEnglish) labelEn else label
+}
 
 val scheduleGroupIconOptions = listOf(
-    ScheduleGroupIconOption("briefcase", "工作", Icons.Default.BusinessCenter),
-    ScheduleGroupIconOption("book", "課業", Icons.AutoMirrored.Filled.MenuBook),
-    ScheduleGroupIconOption("calendar", "行程", Icons.Default.CalendarMonth),
-    ScheduleGroupIconOption("bedtime", "睡眠", Icons.Default.Bedtime),
-    ScheduleGroupIconOption("fitness", "運動", Icons.Default.FitnessCenter),
-    ScheduleGroupIconOption("flight", "旅行", Icons.Default.FlightTakeoff),
-    ScheduleGroupIconOption("home", "家庭", Icons.Default.Home),
-    ScheduleGroupIconOption("cafe", "休息", Icons.Default.LocalCafe),
-    ScheduleGroupIconOption("music", "音樂", Icons.Default.MusicNote),
-    ScheduleGroupIconOption("bolt", "重要", Icons.Default.Bolt)
+    ScheduleGroupIconOption("briefcase", "工作", "Work", Icons.Default.BusinessCenter),
+    ScheduleGroupIconOption("book", "課業", "Study", Icons.AutoMirrored.Filled.MenuBook),
+    ScheduleGroupIconOption("calendar", "行程", "Plan", Icons.Default.CalendarMonth),
+    ScheduleGroupIconOption("bedtime", "睡眠", "Sleep", Icons.Default.Bedtime),
+    ScheduleGroupIconOption("fitness", "運動", "Workout", Icons.Default.FitnessCenter),
+    ScheduleGroupIconOption("flight", "旅行", "Travel", Icons.Default.FlightTakeoff),
+    ScheduleGroupIconOption("home", "家庭", "Home", Icons.Default.Home),
+    ScheduleGroupIconOption("cafe", "休息", "Break", Icons.Default.LocalCafe),
+    ScheduleGroupIconOption("music", "音樂", "Music", Icons.Default.MusicNote),
+    ScheduleGroupIconOption("bolt", "重要", "Urgent", Icons.Default.Bolt)
 )
 
 private val legacyIconIds = mapOf(

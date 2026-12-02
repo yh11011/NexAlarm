@@ -3,20 +3,20 @@
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nexalarm.app.data.model.AlarmEntity
 import com.nexalarm.app.data.model.FolderEntity
 import com.nexalarm.app.ui.components.AlarmCard
 import com.nexalarm.app.ui.components.NexBackTopBar
+import com.nexalarm.app.ui.components.NexEmptyState
 import com.nexalarm.app.ui.components.NexToggle
 import com.nexalarm.app.ui.theme.*
 
@@ -37,7 +37,7 @@ fun FolderDetailScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             NexBackTopBar(
                 title = folder.name,
-                subtitle = S.alarmCount(folderAlarms.size) + if (folder.isEnabled) " · ON" else " · OFF",
+                subtitle = S.alarmCount(folderAlarms.size),
                 onBack = onBack,
                 trailing = {
                     NexToggle(
@@ -47,13 +47,25 @@ fun FolderDetailScreen(
                 }
             )
 
-            // 鬧鐘列表
+            if (!folder.isEnabled && folderAlarms.isNotEmpty()) {
+                Text(
+                    text = S.groupPausedHint,
+                    fontSize = 13.sp,
+                    color = TextTertiary,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+                )
+            }
+
             if (folderAlarms.isEmpty()) {
-                EmptyState(emoji = "🕐", title = S.emptyFolder, subtitle = S.tapPlusToAdd)
+                NexEmptyState(
+                    title = S.emptyFolder,
+                    subtitle = S.tapPlusToAdd,
+                    modifier = Modifier.weight(1f)
+                )
             } else {
                 LazyColumn(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     items(folderAlarms, key = { it.id }) { alarm ->
@@ -63,24 +75,24 @@ fun FolderDetailScreen(
                             onClick = { onAlarmClick(alarm) },
                             onToggle = {},
                             showToggle = false,
+                            groupEnabled = folder.isEnabled
                         )
                     }
-                    item { Spacer(modifier = Modifier.height(90.dp)) }
                 }
             }
         }
 
-        // FAB
         FloatingActionButton(
             onClick = onAddAlarm,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
                 .padding(16.dp),
             containerColor = PrimaryBlue,
-            shape = CircleShape
+            contentColor = TextOnPrimary,
+            shape = RoundedCornerShape(16.dp)
         ) {
             Icon(Icons.Default.Add, contentDescription = S.newAlarm, tint = TextOnPrimary)
         }
     }
-
 }

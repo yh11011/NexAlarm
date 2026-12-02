@@ -6,14 +6,18 @@ import android.media.RingtoneManager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -22,12 +26,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nexalarm.app.data.model.AlarmEntity
 import com.nexalarm.app.data.model.FolderEntity
+import com.nexalarm.app.ui.components.NexBackTopBar
+import com.nexalarm.app.ui.components.NexSectionHeader
 import com.nexalarm.app.ui.components.NexToggle
+import com.nexalarm.app.ui.components.ScheduleGroupIcon
 import com.nexalarm.app.ui.components.WheelPicker
+import com.nexalarm.app.ui.components.formatRepeatDays
 import com.nexalarm.app.ui.theme.*
 import java.util.Calendar
 
@@ -43,7 +52,9 @@ fun AlarmEditScreen(
     onDelete: ((AlarmEntity) -> Unit)? = null
 ) {
     val isEditing = alarm?.id?.let { it > 0 } == true
-    key(alarm) { AlarmEditContent(alarm, isEditing, folders, defaultFolderId, onSave, onBack, onDelete) }
+    key(alarm) {
+        AlarmEditContent(alarm, isEditing, folders, defaultFolderId, onSave, onBack, onDelete)
+    }
 }
 
 @Composable
@@ -77,15 +88,19 @@ private fun AlarmEditContent(
     var maxSnoozeCount by remember { mutableIntStateOf(alarm?.maxSnoozeCount ?: 3) }
     var keepAfterRinging by remember { mutableStateOf(alarm?.keepAfterRinging ?: startsInGroup) }
     var ringtoneUri by remember { mutableStateOf(alarm?.ringtoneUri ?: "") }
-    var showFolderPicker by remember { mutableStateOf(false) }
+    var showFolderMenu by remember { mutableStateOf(false) }
     var showSnoozeDelayMenu by remember { mutableStateOf(false) }
     var showMaxSnoozeMenu by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
 
-    // 選單只顯示非系統資料夾
     val userFolders = remember(folders) { folders.filter { !it.isSystem } }
+    val selectedFolder = remember(userFolders, selectedFolderId) {
+        userFolders.find { it.id == selectedFolderId }
+    }
     val ringtoneTitle = remember(ringtoneUri, context) {
         getRingtoneDisplayName(context, ringtoneUri)
     }
+
     val ringtonePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -110,282 +125,355 @@ private fun AlarmEditContent(
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
-                TextButton(onClick = {
-                    state.selectedDateMillis?.let {
-                        scheduledDate = java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneOffset.UTC).toLocalDate().toString()
-                        repeatDays = emptyList()
-                        isRecurring = false
-                        dateError = false
-                    }
-                    showDatePicker = false
-                }, enabled = state.selectedDateMillis != null) { Text(S.confirm) }
+                TextButton(
+                    onClick = {
+                        state.selectedDateMillis?.let {
+                            scheduledDate = java.time.Instant.ofEpochMilli(it)
+                                .atZone(java.time.ZoneOffset.UTC)
+                                .toLocalDate()
+                                .toString()
+                            repeatDays = emptyList()
+                            isRecurring = false
+                            dateError = false
+                        }
+                        showDatePicker = false
+                    },
+                    enabled = state.selectedDateMillis != null
+                ) { Text(S.confirm) }
             },
-            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text(S.cancel) } }
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text(S.cancel) }
+            }
         ) { DatePicker(state = state) }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // 頂部導航列
-            Row(
+    val saveAlarm = {
+        val candidate = AlarmEntity(
+            id = alarm?.id ?: 0,
+            hour = hour,
+            minute = minute,
+            title = title.trim(),
+            isEnabled = if (selectedFolderId != null) true else alarm?.isEnabled ?: true,
+            scheduledDate = scheduledDate,
+            timePolicy = alarm?.timePolicy ?: "device_local",
+            isRecurring = if (selectedFolderId != null) true else isRecurring,
+            repeatDays = if (isRecurring) repeatDays else emptyList(),
+            folderId = selectedFolderId,
+            vibrateOnly = vibrateOnly,
+            volume = alarm?.volume ?: 80,
+            ringtoneUri = ringtoneUri,
+            snoozeDelay = snoozeDelay,
+            maxSnoozeCount = maxSnoozeCount,
+            keepAfterRinging = if (selectedFolderId != null) true else keepAfterRinging,
+            snoozeEnabled = snoozeEnabled,
+            createdAt = alarm?.createdAt ?: System.currentTimeMillis(),
+            clientId = alarm?.clientId ?: java.util.UUID.randomUUID().toString(),
+            updatedAt = alarm?.updatedAt ?: System.currentTimeMillis(),
+            isDeleted = alarm?.isDeleted ?: false
+        )
+        if (candidate.isEnabled && com.nexalarm.app.util.AlarmTimeCalculator.nextTrigger(candidate) <= System.currentTimeMillis()) {
+            dateError = true
+        } else {
+            dateError = false
+            onSave(candidate)
+        }
+    }
+
+    val previewScheduleText = remember(scheduledDate, repeatDays) {
+        formatRepeatDays(
+            AlarmEntity(
+                hour = hour,
+                minute = minute,
+                scheduledDate = scheduledDate,
+                repeatDays = repeatDays,
+                isRecurring = repeatDays.isNotEmpty()
+            )
+        )
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        NexBackTopBar(
+            title = if (isEditing) S.editAlarm else S.newAlarm,
+            onBack = onBack,
+            trailing = {
+                Button(
+                    onClick = saveAlarm,
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
+                    modifier = Modifier.height(38.dp),
+                    shape = RoundedCornerShape(NexCornerRadius.control),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = PrimaryBlue,
+                        contentColor = TextOnPrimary
+                    )
+                ) {
+                    Text(S.save, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // ── Time Wheel Section ──
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center
             ) {
-                IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack, S.back,
-                        tint = TextPrimary, modifier = Modifier.size(22.dp)
+                Row(
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    WheelPicker(
+                        items = (0..23).toList(),
+                        selectedItem = hour,
+                        onItemSelected = { hour = it },
+                        label = S.hourFullLabel,
+                        backgroundColor = DarkBackground,
+                        selectedFontSize = 44.sp,
+                        otherFontSize = 24.sp,
+                        showDividers = false,
+                        pickerWidth = 100.dp
                     )
-                }
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    if (isEditing) S.editAlarm else S.newAlarm,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = TextPrimary,
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(onClick = {
-                    val candidate = AlarmEntity(
-                            id = alarm?.id ?: 0,
-                            hour = hour,
-                            minute = minute,
-                            title = title,
-                            isEnabled = if (selectedFolderId != null) true else alarm?.isEnabled ?: true,
-                            scheduledDate = scheduledDate,
-                            timePolicy = alarm?.timePolicy ?: "device_local",
-                            isRecurring = if (selectedFolderId != null) true else isRecurring,
-                            repeatDays = if (isRecurring) repeatDays else emptyList(),
-                            folderId = selectedFolderId,
-                            vibrateOnly = vibrateOnly,
-                            volume = alarm?.volume ?: 80,
-                            ringtoneUri = ringtoneUri,
-                            snoozeDelay = snoozeDelay,
-                            maxSnoozeCount = maxSnoozeCount,
-                            keepAfterRinging = if (selectedFolderId != null) true else keepAfterRinging,
-                            snoozeEnabled = snoozeEnabled,
-                            createdAt = alarm?.createdAt ?: System.currentTimeMillis(),
-                            clientId = alarm?.clientId ?: java.util.UUID.randomUUID().toString(),
-                            updatedAt = alarm?.updatedAt ?: System.currentTimeMillis(),
-                            isDeleted = alarm?.isDeleted ?: false
-                        )
-                    if (candidate.isEnabled && com.nexalarm.app.util.AlarmTimeCalculator.nextTrigger(candidate) <= System.currentTimeMillis()) {
-                        dateError = true
-                    } else {
-                        dateError = false
-                        onSave(candidate)
-                    }
-                }) {
-                    Text(S.save, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = PrimaryBlue)
+                    Text(
+                        text = ":",
+                        fontSize = 38.sp,
+                        fontWeight = FontWeight.Light,
+                        color = TextSecondary,
+                        modifier = Modifier.padding(horizontal = 10.dp).offset(y = 10.dp)
+                    )
+                    WheelPicker(
+                        items = (0..59).toList(),
+                        selectedItem = minute,
+                        onItemSelected = { minute = it },
+                        label = S.minuteFullLabel,
+                        backgroundColor = DarkBackground,
+                        selectedFontSize = 44.sp,
+                        otherFontSize = 24.sp,
+                        showDividers = false,
+                        pickerWidth = 100.dp
+                    )
                 }
             }
 
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-            ) {
-                // 時間選擇區（滾輪）
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .nexGlassSurface(NexCornerRadius.card, elevated = true)
-                        .padding(vertical = 12.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        WheelPicker(
-                            items = (0..23).toList(),
-                            selectedItem = hour,
-                            onItemSelected = { hour = it },
-                            label = S.hourFullLabel
-                        )
-                        Text(
-                            text = ":",
-                            fontSize = 36.sp,
-                            fontWeight = FontWeight.Light,
-                            color = TextSecondary,
-                            modifier = Modifier.padding(horizontal = 6.dp)
-                        )
-                        WheelPicker(
-                            items = (0..59).toList(),
-                            selectedItem = minute,
-                            onItemSelected = { minute = it },
-                            label = S.minuteFullLabel
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                // 標題輸入
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    placeholder = { Text(S.alarmTitleHint, color = TextTertiary) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    shape = RoundedCornerShape(NexCornerRadius.control),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        unfocusedContainerColor = DarkSurface,
-                        focusedContainerColor = DarkSurface,
-                        unfocusedBorderColor = Color.Transparent,
-                        focusedBorderColor = PrimaryBlue,
-                        cursorColor = PrimaryBlue,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary
-                    )
-                )
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // 資料夾選擇
-                Box(
+            // ── Schedule Section ──
+            Column {
+                NexSectionHeader(title = S.scheduleSection, trailing = previewScheduleText)
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
                         .nexGlassSurface(NexCornerRadius.card)
-                        .clickable { showFolderPicker = !showFolderPicker }
+                        .padding(vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 15.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(horizontal = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(S.folderLabel, fontSize = 15.sp, color = TextPrimary)
-                        Text(
-                            (userFolders.find { it.id == selectedFolderId }?.name ?: S.noneLabel) + " >",
-                            fontSize = 14.sp,
-                            color = TextSecondary
-                        )
-                    }
-                }
-                if (showFolderPicker) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .background(DarkCard, RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp))
-                            .padding(horizontal = 18.dp, vertical = 8.dp)
-                    ) {
-                        // 「無」= 一般鬧鐘
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(NexCornerRadius.compact))
-                                .clickable { selectedFolderId = null; showFolderPicker = false }
-                                .padding(vertical = 10.dp)
-                        ) {
-                            Text(
-                                S.noneLabel,
-                                fontSize = 14.sp,
-                                color = if (selectedFolderId == null) SecondaryBlue else TextSecondary
-                            )
-                        }
-                        // 只顯示使用者建立的資料夾（不含系統資料夾）
-                        userFolders.forEach { f ->
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(NexCornerRadius.compact))
-                                    .clickable { selectedFolderId = f.id; showFolderPicker = false }
-                                    .padding(vertical = 10.dp)
-                            ) {
-                                Text(
-                                    f.name,
-                                    fontSize = 14.sp,
-                                    color = if (selectedFolderId == f.id) SecondaryBlue else TextSecondary
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // 行程群組可包含每週班表、課表與多段行程。
-                Spacer(modifier = Modifier.height(14.dp))
-                if (selectedFolderId == null) {
-                    EditRow(S.alarmDate, scheduledDate ?: S.nextOccurrence, true) { showDatePicker = true }
-                    if (scheduledDate != null) {
-                        TextButton(onClick = { scheduledDate = null; dateError = false }) { Text(S.clearDate) }
-                    }
-                    if (dateError) Text(S.datePassed, color = DangerRed, modifier = Modifier.padding(horizontal = 16.dp))
-                }
-                EditLabel(S.repeatDaysLabel)
-                Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        listOf("一", "二", "三", "四", "五", "六", "日").forEachIndexed { i, lbl ->
-                            val day = i + 1
+                        (1..7).forEach { day ->
                             val sel = day in repeatDays
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
+                                    .height(40.dp)
                                     .clip(RoundedCornerShape(NexCornerRadius.compact))
-                                    .background(if (sel) AccentDim else DarkSurface)
+                                    .background(if (sel) PrimaryBlue else DarkCard)
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (sel) PrimaryBlue else DarkBorder.copy(alpha = 0.45f),
+                                        shape = RoundedCornerShape(NexCornerRadius.compact)
+                                    )
                                     .clickable {
                                         scheduledDate = null
-                                        repeatDays = if (day in repeatDays) repeatDays - day else repeatDays + day
+                                        dateError = false
+                                        repeatDays = if (sel) repeatDays - day else repeatDays + day
                                         isRecurring = repeatDays.isNotEmpty()
-                                    }
-                                    .padding(vertical = 9.dp),
+                                    },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    lbl, fontSize = 12.5.sp,
+                                    text = S.weekdayShort(day),
+                                    fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (sel) SecondaryBlue else TextSecondary
+                                    color = if (sel) TextOnPrimary else TextSecondary
                                 )
                             }
                         }
+                    }
+
+                    if (selectedFolderId == null) {
+                        EditDivider()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showDatePicker = true }
+                                .padding(horizontal = 18.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(S.alarmDate, fontSize = 15.sp, color = TextPrimary)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = scheduledDate ?: S.nextOccurrence,
+                                    fontSize = 14.sp,
+                                    color = if (scheduledDate != null) PrimaryBlue else TextSecondary
+                                )
+                                if (scheduledDate != null) {
+                                    Text(
+                                        text = S.clearDate,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = DangerRed,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .clickable {
+                                                scheduledDate = null
+                                                dateError = false
+                                            }
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                } else {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = TextTertiary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                        if (dateError) {
+                            Text(
+                                text = S.datePassed,
+                                color = DangerRed,
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(horizontal = 18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // ── Label & Group Card ──
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .nexGlassSurface(NexCornerRadius.card)
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Text(
+                        text = S.alarmLabelField,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = TextTertiary
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        placeholder = { Text(S.alarmTitleHint, color = TextTertiary, fontSize = 14.sp) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(NexCornerRadius.control),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            unfocusedContainerColor = DarkCard,
+                            focusedContainerColor = DarkCard,
+                            unfocusedBorderColor = DarkBorder.copy(alpha = 0.5f),
+                            focusedBorderColor = PrimaryBlue,
+                            cursorColor = PrimaryBlue,
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary
+                        )
+                    )
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                EditDivider()
 
-                // 設定區塊
-                EditLabel(S.settings)
+                Box {
+                    EditRow(
+                        label = S.folderLabel,
+                        value = selectedFolder?.name ?: S.noneLabel,
+                        showArrow = true,
+                        onClick = { showFolderMenu = true }
+                    )
+                    DropdownMenu(
+                        expanded = showFolderMenu,
+                        onDismissRequest = { showFolderMenu = false },
+                        containerColor = DarkCard
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    S.noneLabel,
+                                    color = if (selectedFolderId == null) PrimaryBlue else TextPrimary,
+                                    fontSize = 14.sp
+                                )
+                            },
+                            trailingIcon = if (selectedFolderId == null) {
+                                { Icon(Icons.Default.Check, null, tint = PrimaryBlue, modifier = Modifier.size(16.dp)) }
+                            } else null,
+                            onClick = {
+                                selectedFolderId = null
+                                showFolderMenu = false
+                            }
+                        )
+                        userFolders.forEach { f ->
+                            DropdownMenuItem(
+                                leadingIcon = {
+                                    ScheduleGroupIcon(
+                                        savedValue = f.emoji,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                        tint = if (selectedFolderId == f.id) PrimaryBlue else TextSecondary
+                                    )
+                                },
+                                text = {
+                                    Text(
+                                        f.name,
+                                        color = if (selectedFolderId == f.id) PrimaryBlue else TextPrimary,
+                                        fontSize = 14.sp
+                                    )
+                                },
+                                trailingIcon = if (selectedFolderId == f.id) {
+                                    { Icon(Icons.Default.Check, null, tint = PrimaryBlue, modifier = Modifier.size(16.dp)) }
+                                } else null,
+                                onClick = {
+                                    selectedFolderId = f.id
+                                    scheduledDate = null
+                                    if (repeatDays.isEmpty()) {
+                                        repeatDays = (1..7).toList()
+                                        isRecurring = true
+                                    }
+                                    showFolderMenu = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // ── Sound & Snooze Section ──
+            Column {
+                NexSectionHeader(title = S.soundAndAlertSection)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
                         .nexGlassSurface(NexCornerRadius.card)
                 ) {
-                    EditToggleRow(S.snoozeLabel, S.snoozeSubtitle, snoozeEnabled) { snoozeEnabled = it }
-                    EditDiv()
-                    // 貪睡間隔 — 點擊展開下拉選單
-                    Box {
-                        EditRow(S.snoozeIntervalLabel, S.minutesSuffix(snoozeDelay), true) {
-                            showSnoozeDelayMenu = true
-                        }
-                        DropdownMenu(
-                            expanded = showSnoozeDelayMenu,
-                            onDismissRequest = { showSnoozeDelayMenu = false },
-                            containerColor = DarkCard
-                        ) {
-                            listOf(5, 10, 15, 20, 30).forEach { mins ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            S.minutesSuffix(mins),
-                                            color = if (snoozeDelay == mins) SecondaryBlue else TextPrimary,
-                                            fontSize = 14.sp
-                                        )
-                                    },
-                                    onClick = { snoozeDelay = mins; showSnoozeDelayMenu = false }
-                                )
-                            }
-                        }
-                    }
-                    EditDiv()
-                    EditRow(S.ringtoneLabel, ringtoneTitle, true) {
+                    EditRow(S.ringtoneLabel, ringtoneTitle, showArrow = true) {
                         val existingUri = when {
                             ringtoneUri == SILENT_RINGTONE_URI -> null
                             ringtoneUri.isNotBlank() -> Uri.parse(ringtoneUri)
@@ -407,77 +495,136 @@ private fun AlarmEditContent(
                         }
                         ringtonePickerLauncher.launch(pickerIntent)
                     }
-                    EditDiv()
-                    // 最多貪睡次數 — 點擊展開下拉選單
-                    Box {
-                        EditRow(
-                            S.maxSnoozeCountLabel,
-                            if (maxSnoozeCount == 0) S.unlimited else S.times(maxSnoozeCount),
-                            true
-                        ) {
-                            showMaxSnoozeMenu = true
-                        }
-                        DropdownMenu(
-                            expanded = showMaxSnoozeMenu,
-                            onDismissRequest = { showMaxSnoozeMenu = false },
-                            containerColor = DarkCard
-                        ) {
-                            listOf(1, 3, 5, 10, 0).forEach { count ->
-                                DropdownMenuItem(
-                                    text = {
-                                        val label = if (count == 0) S.unlimited else S.times(count)
-                                        Text(
-                                            label,
-                                            color = if (maxSnoozeCount == count) SecondaryBlue else TextPrimary,
-                                            fontSize = 14.sp
+
+                    EditDivider()
+                    EditToggleRow(S.vibrateOnlyLabel, S.vibrateOnlySubtitle, vibrateOnly) { vibrateOnly = it }
+
+                    EditDivider()
+                    EditToggleRow(S.snoozeLabel, S.snoozeSubtitle, snoozeEnabled) { snoozeEnabled = it }
+
+                    AnimatedVisibility(visible = snoozeEnabled) {
+                        Column {
+                            EditDivider()
+                            Box {
+                                EditRow(S.snoozeIntervalLabel, S.minutesSuffix(snoozeDelay), showArrow = true) {
+                                    showSnoozeDelayMenu = true
+                                }
+                                DropdownMenu(
+                                    expanded = showSnoozeDelayMenu,
+                                    onDismissRequest = { showSnoozeDelayMenu = false },
+                                    containerColor = DarkCard
+                                ) {
+                                    listOf(5, 10, 15, 20, 30).forEach { mins ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    S.minutesSuffix(mins),
+                                                    color = if (snoozeDelay == mins) PrimaryBlue else TextPrimary,
+                                                    fontSize = 14.sp
+                                                )
+                                            },
+                                            onClick = { snoozeDelay = mins; showSnoozeDelayMenu = false }
                                         )
-                                    },
-                                    onClick = { maxSnoozeCount = count; showMaxSnoozeMenu = false }
-                                )
+                                    }
+                                }
+                            }
+                            EditDivider()
+                            Box {
+                                EditRow(
+                                    S.maxSnoozeCountLabel,
+                                    if (maxSnoozeCount == 0) S.unlimited else S.times(maxSnoozeCount),
+                                    showArrow = true
+                                ) {
+                                    showMaxSnoozeMenu = true
+                                }
+                                DropdownMenu(
+                                    expanded = showMaxSnoozeMenu,
+                                    onDismissRequest = { showMaxSnoozeMenu = false },
+                                    containerColor = DarkCard
+                                ) {
+                                    listOf(1, 3, 5, 10, 0).forEach { count ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                val label = if (count == 0) S.unlimited else S.times(count)
+                                                Text(
+                                                    label,
+                                                    color = if (maxSnoozeCount == count) PrimaryBlue else TextPrimary,
+                                                    fontSize = 14.sp
+                                                )
+                                            },
+                                            onClick = { maxSnoozeCount = count; showMaxSnoozeMenu = false }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
-                    EditDiv()
-                    EditToggleRow(S.keepAfterRingingLabel, S.keepAfterRingingSubtitle, keepAfterRinging) { keepAfterRinging = it }
-                    EditDiv()
-                    EditToggleRow(S.vibrateOnlyLabel, S.vibrateOnlySubtitle, vibrateOnly) { vibrateOnly = it }
-                }
 
-                // 刪除按鈕
-                if (isEditing && onDelete != null && alarm != null) {
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .background(
-                                DangerRed.copy(alpha = 0.1f),
-                                RoundedCornerShape(NexCornerRadius.control)
-                            )
-                            .clickable { onDelete(alarm) }
-                            .padding(vertical = 15.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(S.deleteAlarmLabel, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = DangerRed)
+                    if (selectedFolderId == null && !isRecurring) {
+                        EditDivider()
+                        EditToggleRow(S.keepAfterRingingLabel, S.keepAfterRingingSubtitle, keepAfterRinging) {
+                            keepAfterRinging = it
+                        }
                     }
                 }
-
-                Spacer(modifier = Modifier.height(32.dp))
             }
+
+            if (isEditing && onDelete != null && alarm != null) {
+                OutlinedButton(
+                    onClick = { showDeleteConfirm = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .height(48.dp),
+                    shape = RoundedCornerShape(NexCornerRadius.control),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, DangerRed.copy(alpha = 0.35f)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = DangerRed.copy(alpha = 0.08f),
+                        contentColor = DangerRed
+                    )
+                ) {
+                    Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(S.deleteAlarmLabel, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
         }
-
     }
-}
 
-@Composable
-private fun EditLabel(text: String) {
-    Text(
-        text, fontSize = 11.5.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.09.sp,
-        color = TextTertiary,
-        modifier = Modifier.padding(start = 18.dp, bottom = 8.dp)
-    )
+    if (showDeleteConfirm && onDelete != null && alarm != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            containerColor = DarkSurface,
+            shape = RoundedCornerShape(NexCornerRadius.card),
+            title = {
+                Text(S.deleteAlarmLabel, color = TextPrimary, fontWeight = FontWeight.SemiBold)
+            },
+            text = {
+                Text(
+                    if (isAppEnglish) "Delete this alarm permanently?" else "確定要刪除此鬧鐘嗎？",
+                    color = TextSecondary,
+                    fontSize = 14.sp
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteConfirm = false
+                        onDelete(alarm)
+                    }
+                ) {
+                    Text(S.deleteAlarmLabel, color = DangerRed, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) {
+                    Text(S.cancel, color = TextSecondary)
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -491,12 +638,32 @@ private fun EditRow(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 18.dp, vertical = 15.dp),
+            .padding(horizontal = 18.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(label, fontSize = 15.sp, color = TextPrimary)
-        Text(if (showArrow) "$value >" else value, fontSize = 14.sp, color = TextSecondary)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(start = 16.dp)
+        ) {
+            Text(
+                text = value,
+                fontSize = 14.sp,
+                color = TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (showArrow) {
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = TextTertiary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
     }
 }
 
@@ -510,11 +677,12 @@ private fun EditToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 15.dp),
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 18.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
             Text(label, fontSize = 15.sp, color = TextPrimary)
             if (subtitle != null) {
                 Spacer(modifier = Modifier.height(2.dp))
@@ -526,8 +694,12 @@ private fun EditToggleRow(
 }
 
 @Composable
-private fun EditDiv() {
-    HorizontalDivider(color = DarkBorder, thickness = 1.dp)
+private fun EditDivider() {
+    HorizontalDivider(
+        color = DarkBorder.copy(alpha = 0.45f),
+        thickness = 0.75.dp,
+        modifier = Modifier.padding(horizontal = 16.dp)
+    )
 }
 
 private fun getRingtoneDisplayName(context: android.content.Context, ringtoneUri: String): String {

@@ -22,6 +22,7 @@ class MeetingModeTileService : TileService() {
         super.onClick()
         val isActive = settingsManager.isMeetingMode
         settingsManager.isMeetingMode = !isActive
+        AlarmService.syncMeetingMode(applicationContext)
         updateTile()
     }
 

@@ -24,8 +24,14 @@ class NexAlarmApp : Application() {
         @Volatile
         private var visibleActivityCount = 0
 
+        @Volatile
+        private var visibleRingingActivityCount = 0
+
         val isAppVisible: Boolean
             get() = visibleActivityCount > 0
+
+        val isRingingActivityVisible: Boolean
+            get() = visibleRingingActivityCount > 0
     }
 
     /** Application 級單例，避免每次重組重建 BillingClient 連線 */
@@ -37,10 +43,16 @@ class NexAlarmApp : Application() {
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
                 visibleActivityCount++
+                if (activity is com.nexalarm.app.ui.screens.AlarmRingingActivity) {
+                    visibleRingingActivityCount++
+                }
             }
 
             override fun onActivityStopped(activity: Activity) {
                 visibleActivityCount = (visibleActivityCount - 1).coerceAtLeast(0)
+                if (activity is com.nexalarm.app.ui.screens.AlarmRingingActivity) {
+                    visibleRingingActivityCount = (visibleRingingActivityCount - 1).coerceAtLeast(0)
+                }
             }
 
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit

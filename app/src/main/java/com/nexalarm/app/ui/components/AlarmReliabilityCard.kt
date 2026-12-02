@@ -2,6 +2,7 @@ package com.nexalarm.app.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -9,13 +10,7 @@ import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,7 +26,8 @@ fun AlarmReliabilityCard(
     state: ReliabilityState,
     modifier: Modifier = Modifier,
     showDetails: Boolean = false,
-    onTestAlarm: (() -> Unit)? = null
+    onTestAlarm: (() -> Unit)? = null,
+    onFixItem: ((String) -> Unit)? = null,
 ) {
     val ready = state.level == ReliabilityLevel.READY
     val accent = if (ready) PrimaryBlue else DangerRed
@@ -39,9 +35,9 @@ fun AlarmReliabilityCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .nexGlassSurface(NexCornerRadius.card, elevated = true)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .nexGlassSurface(NexCornerRadius.card, elevated = !ready)
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -50,7 +46,7 @@ fun AlarmReliabilityCard(
         ) {
             Box(
                 modifier = Modifier
-                    .size(42.dp)
+                    .size(40.dp)
                     .background(
                         accent.copy(alpha = 0.14f),
                         RoundedCornerShape(NexCornerRadius.compact)
@@ -61,33 +57,33 @@ fun AlarmReliabilityCard(
                     imageVector = if (ready) Icons.Default.CheckCircle else Icons.Default.Warning,
                     contentDescription = null,
                     tint = accent,
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(22.dp)
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = S.reliabilityTitle,
-                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 12.sp,
                     color = TextTertiary
                 )
                 Text(
                     text = if (ready) S.reliabilityReady else S.reliabilityNeedsAttention,
-                    fontSize = 18.sp,
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary
                 )
             }
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = accent.copy(alpha = 0.14f),
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.35f))
+                color = accent.copy(alpha = 0.12f)
             ) {
                 Text(
                     text = state.scoreText,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                    fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = accent
+                    color = accent,
+                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                 )
             }
         }
@@ -100,57 +96,60 @@ fun AlarmReliabilityCard(
         )
 
         if (showDetails) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ReliabilityCheckRow(S.reliabilityNotifications, "notifications", state)
-                ReliabilityCheckRow(S.reliabilityExactAlarm, "exact_alarm", state)
-                ReliabilityCheckRow(S.reliabilityFullScreen, "full_screen", state)
-                ReliabilityCheckRow(S.reliabilityBattery, "battery", state)
-                ReliabilityCheckRow(S.reliabilityBoot, "boot_reschedule", state)
+            HorizontalDivider(color = DarkBorder.copy(alpha = 0.45f), thickness = 0.75.dp)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ReliabilityCheckRow(S.reliabilityNotifications, "notifications", state, onFixItem)
+                ReliabilityCheckRow(S.reliabilityExactAlarm, "exact_alarm", state, onFixItem)
+                ReliabilityCheckRow(S.reliabilityFullScreen, "full_screen", state, onFixItem)
+                ReliabilityCheckRow(S.reliabilityBattery, "battery", state, onFixItem)
+                ReliabilityCheckRow(S.reliabilityBoot, "boot_reschedule", state, onFixItem)
             }
         }
 
         if (onTestAlarm != null) {
-            if (ready) {
-                Button(
-                    onClick = onTestAlarm,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = PrimaryBlue,
-                        contentColor = TextOnPrimary
-                    ),
-                    shape = RoundedCornerShape(NexCornerRadius.control)
-                ) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(S.testAlarm, fontWeight = FontWeight.SemiBold)
-                }
-            } else {
-                OutlinedButton(
-                    onClick = onTestAlarm,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp),
-                    border = BorderStroke(1.dp, PrimaryBlue.copy(alpha = 0.5f)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryBlue),
-                    shape = RoundedCornerShape(NexCornerRadius.control)
-                ) {
-                    Icon(Icons.Default.Alarm, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(S.testAlarm, fontWeight = FontWeight.SemiBold)
-                }
+            OutlinedButton(
+                onClick = onTestAlarm,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp),
+                border = BorderStroke(1.dp, DarkBorder.copy(alpha = 0.8f)),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = DarkCard,
+                    contentColor = PrimaryBlue
+                ),
+                shape = RoundedCornerShape(NexCornerRadius.control)
+            ) {
+                Icon(
+                    imageVector = if (ready) Icons.Default.PlayArrow else Icons.Default.Alarm,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(S.testAlarm, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
 }
 
 @Composable
-private fun ReliabilityCheckRow(label: String, key: String, state: ReliabilityState) {
+private fun ReliabilityCheckRow(
+    label: String,
+    key: String,
+    state: ReliabilityState,
+    onFixItem: ((String) -> Unit)? = null,
+) {
     val ok = key !in state.blockingKeys
     val tint = if (ok) PrimaryBlue else DangerRed
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (!ok && onFixItem != null) {
+                    Modifier.clickable { onFixItem(key) }
+                } else {
+                    Modifier
+                }
+            ),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -158,7 +157,7 @@ private fun ReliabilityCheckRow(label: String, key: String, state: ReliabilitySt
             imageVector = if (ok) Icons.Default.CheckCircle else Icons.Default.Warning,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(17.dp)
         )
         Text(
             text = label,

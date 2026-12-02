@@ -13,6 +13,7 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -20,10 +21,14 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.nexalarm.app.data.SettingsManager
+import com.nexalarm.app.data.database.NexAlarmDatabase
 import com.nexalarm.app.ui.theme.NexAlarmTheme
 import com.nexalarm.app.util.AppSettingsProvider
 import com.nexalarm.app.util.DeepLinkHandler
+import com.nexalarm.app.util.NotificationHelper
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
 
@@ -32,8 +37,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private var requestedTab by mutableStateOf<String?>(null)
+    private var hasPromptedNotificationThisSession = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         requestedTab = intent.getStringExtra(EXTRA_OPEN_TAB)
         handleDeepLink(intent)
@@ -45,6 +52,7 @@ class MainActivity : ComponentActivity() {
             NexAlarmTheme {
                 NexAlarmMainContent(
                     onFirstAlarmCreated = ::guideAlarmAccessAfterFirstAlarm,
+                    onAlarmActivated = ::ensureAlarmNotificationAccess,
                     requestedTab = requestedTab,
                 )
             }
@@ -55,6 +63,19 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         com.nexalarm.app.data.AiDeviceRepository.refreshPushToken(applicationContext)
         com.nexalarm.app.data.AiDeviceRepository.enqueue(applicationContext)
+        if (!hasPromptedNotificationThisSession && !NotificationHelper.hasNotificationPermission(this)) {
+            lifecycleScope.launch(Dispatchers.IO) {
+                val hasActiveAlarm = NexAlarmDatabase.getDatabase(this@MainActivity)
+                    .alarmDao()
+                    .getAllAlarmsList()
+                    .any { it.isEnabled && !it.isDeleted }
+                if (hasActiveAlarm) {
+                    withContext(Dispatchers.Main) {
+                        ensureAlarmNotificationAccess()
+                    }
+                }
+            }
+        }
     }
 
     private fun requestNotificationPermission() {
@@ -62,12 +83,19 @@ class MainActivity : ComponentActivity() {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED
             ) {
+                hasPromptedNotificationThisSession = true
                 ActivityCompat.requestPermissions(
                     this,
                     arrayOf(Manifest.permission.POST_NOTIFICATIONS),
                     1001
                 )
             }
+        }
+    }
+
+    fun ensureAlarmNotificationAccess() {
+        if (!hasPromptedNotificationThisSession && !NotificationHelper.hasNotificationPermission(this)) {
+            requestNotificationPermission()
         }
     }
 
