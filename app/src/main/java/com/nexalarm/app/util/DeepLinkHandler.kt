@@ -63,16 +63,16 @@ class DeepLinkHandler(private val context: Context) {
         val repeatStr = uri.getQueryParameter("repeat")
         val silent = uri.getQueryParameter("silent")?.toBooleanStrictOrNull() ?: false
 
-        val folderId = if (folderName != null) {
-            val folder = folderRepo.findByName(folderName)
-            if (folder != null) {
-                folder.id
-            } else {
+        val folderEntity = if (folderName != null) {
+            folderRepo.findByName(folderName) ?: run {
                 val folderCount = folderRepo.getUserFolderCount()
                 if (!FeatureFlags.canCreateFolder(folderCount)) return "Folder limit reached"
-                folderRepo.insert(FolderEntity(name = folderName))
+                val created = FolderEntity(name = folderName)
+                val newId = folderRepo.insert(created)
+                created.copy(id = newId)
             }
         } else null
+        val folderId = folderEntity?.id
 
         val repeatDays = repeatStr
             ?.split(",")
@@ -96,13 +96,19 @@ class DeepLinkHandler(private val context: Context) {
         val alarm = AlarmEntity(
             hour = hour, minute = minute, title = title, isEnabled = true,
             isRecurring = isRecurring, repeatDays = repeatDays,
-            folderId = folderId, vibrateOnly = silent
+            folderId = folderId,
+            folderClientId = folderEntity?.takeIf { !it.isSystem }?.clientId,
+            vibrateOnly = silent
         )
         val alarmId = alarmRepo.insertOrUpdate(alarm)
 
         // 排程鬧鐘
         val scheduledAlarm = alarm.copy(id = alarmId)
-        AlarmScheduler.schedule(context, scheduledAlarm)
+        AlarmScheduler(context).schedule(
+            scheduledAlarm,
+            folderEnabled = folderEntity?.isEnabled ?: true,
+            folderUpdatedAt = folderEntity?.updatedAt ?: 0L
+        )
 
         val message = "Alarm added: $title ${String.format(Locale.getDefault(), "%02d:%02d", hour, minute)}"
         withContext(Dispatchers.Main) {
@@ -132,7 +138,13 @@ class DeepLinkHandler(private val context: Context) {
     private suspend fun handleUriToggleFolder(uri: Uri): String {
         val folderName = uri.getQueryParameter("name") ?: return "Invalid folder name"
         val folder = folderRepo.findByName(folderName) ?: return "Folder not found"
-        folderRepo.setEnabled(folder.id, !folder.isEnabled)
+        val newEnabled = !folder.isEnabled
+        val now = System.currentTimeMillis()
+        folderRepo.setEnabled(folder.id, newEnabled, now)
+        val scheduler = AlarmScheduler(context)
+        database.alarmDao().getActiveAlarmsByFolder(folder.id).forEach { alarm ->
+            scheduler.schedule(alarm, folderEnabled = newEnabled, folderUpdatedAt = now)
+        }
         val message = "Folder '${folder.name}' toggled"
         withContext(Dispatchers.Main) {
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()

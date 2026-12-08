@@ -13,7 +13,7 @@ import com.nexalarm.app.data.model.RepeatDaysConverter
 
 @Database(
     entities = [AlarmEntity::class, FolderEntity::class],
-    version = 9,
+    version = 10,
     exportSchema = true
 )
 @TypeConverters(RepeatDaysConverter::class)
@@ -71,6 +71,41 @@ abstract class NexAlarmDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE folders ADD COLUMN clientId TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE folders ADD COLUMN updatedAt INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE folders ADD COLUMN is_deleted INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("""
+                    UPDATE folders
+                    SET clientId = lower(hex(randomblob(16))),
+                        updatedAt = CAST(strftime('%s', 'now') AS INTEGER) * 1000
+                    WHERE clientId = ''
+                """.trimIndent())
+                db.execSQL("""
+                    UPDATE folders
+                    SET clientId = LOWER(
+                        SUBSTR(clientId, 1, 8) || '-' ||
+                        SUBSTR(clientId, 9, 4) || '-' ||
+                        SUBSTR(clientId, 13, 4) || '-' ||
+                        SUBSTR(clientId, 17, 4) || '-' ||
+                        SUBSTR(clientId, 21, 12)
+                    )
+                    WHERE LENGTH(clientId) = 32
+                """.trimIndent())
+                db.execSQL("ALTER TABLE alarms ADD COLUMN folderClientId TEXT")
+                db.execSQL("""
+                    UPDATE alarms
+                    SET folderClientId = (
+                        SELECT folders.clientId
+                        FROM folders
+                        WHERE folders.id = alarms.folderId AND folders.isSystem = 0
+                    )
+                    WHERE folderId IS NOT NULL
+                """.trimIndent())
+            }
+        }
+
         private val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 // 新增軟刪除欄位：0=正常，1=待同步刪除
@@ -105,7 +140,7 @@ abstract class NexAlarmDatabase : RoomDatabase() {
                     NexAlarmDatabase::class.java,
                     "nexalarm_database"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
                     .addCallback(PrepopulateCallback())
                     .build()
                 INSTANCE = instance
@@ -118,11 +153,12 @@ abstract class NexAlarmDatabase : RoomDatabase() {
         override fun onCreate(db: SupportSQLiteDatabase) {
             super.onCreate(db)
             // Use raw SQL to avoid race condition with INSTANCE being null
+            val now = System.currentTimeMillis()
             db.execSQL(
-                "INSERT INTO folders (name, isEnabled, color, isSystem, emoji) VALUES ('單次鬧鐘', 1, '#4CAF50', 1, '🔔')"
+                "INSERT INTO folders (name, isEnabled, color, isSystem, emoji, clientId, updatedAt, is_deleted) VALUES ('單次鬧鐘', 1, '#4CAF50', 1, '🔔', 'system-single', $now, 0)"
             )
             db.execSQL(
-                "INSERT INTO folders (name, isEnabled, color, isSystem, emoji) VALUES ('重複鬧鐘', 1, '#FF9800', 1, '↻')"
+                "INSERT INTO folders (name, isEnabled, color, isSystem, emoji, clientId, updatedAt, is_deleted) VALUES ('重複鬧鐘', 1, '#FF9800', 1, '↻', 'system-repeat', $now, 0)"
             )
         }
     }

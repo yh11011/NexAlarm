@@ -35,8 +35,11 @@ fun AlarmScreen(
         1 -> alarms.filter { it.isRecurring }
         else -> alarms
     }
-    val countdown = rememberCountdownText(filteredAlarms)
-    val enabledCount = filteredAlarms.count { it.isEnabled }
+    val countdown = rememberCountdownText(filteredAlarms, folders)
+    val enabledCount = filteredAlarms.count { alarm ->
+        val folderEnabled = alarm.folderId?.let { id -> folders.find { it.id == id }?.isEnabled ?: true } ?: true
+        alarm.isEnabled && folderEnabled
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         NexTopBar(title = S.alarm, onMenuClick = openMenu)

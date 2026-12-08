@@ -25,26 +25,38 @@ class AlarmScheduler(private val context: Context) {
      */
     private val ledger = com.nexalarm.app.data.ScheduleLedger(context)
 
-    fun schedule(alarm: AlarmEntity): ScheduleResult {
+    fun schedule(
+        alarm: AlarmEntity,
+        folderEnabled: Boolean = true,
+        folderUpdatedAt: Long = 0L
+    ): ScheduleResult {
+        val effectiveVersion = maxOf(alarm.updatedAt, folderUpdatedAt)
         return try {
-            scheduleInternal(alarm).also { ledger.record(alarm, it) }
+            scheduleInternal(alarm, folderEnabled, effectiveVersion).also {
+                ledger.record(alarm, it, effectiveVersion)
+            }
         } catch (e: Exception) {
-            ledger.record(alarm, ScheduleResult("failed", reason = "Android scheduler rejected the alarm"))
+            ledger.record(alarm, ScheduleResult("failed", reason = "Android scheduler rejected the alarm"), effectiveVersion)
             throw e
         }
     }
 
-    private fun scheduleInternal(alarm: AlarmEntity): ScheduleResult {
-        // 如果鬧鐘未啟用，取消排程
-        if (!alarm.isEnabled) {
-            cancel(alarm)
-            return ScheduleResult("cancelled")
+    private fun scheduleInternal(
+        alarm: AlarmEntity,
+        folderEnabled: Boolean,
+        effectiveVersion: Long
+    ): ScheduleResult {
+        // 如果鬧鐘未啟用或所屬群組總開關關閉，取消排程（保留個別鬧鐘 isEnabled 記憶）
+        if (!alarm.isEnabled || !folderEnabled) {
+            val reason = if (alarm.isEnabled && !folderEnabled) "Group disabled" else null
+            cancel(alarm, effectiveVersion = effectiveVersion, reason = reason)
+            return ScheduleResult("cancelled", reason = reason)
         }
 
         // 計算下次觸發時間
         val triggerTime = calculateNextTriggerTime(alarm)
         if (triggerTime <= System.currentTimeMillis()) {
-            cancel(alarm)
+            cancel(alarm, effectiveVersion = effectiveVersion, reason = "Requested date/time has passed")
             return ScheduleResult("failed", reason = "Requested date/time has passed")
         }
 
@@ -102,7 +114,11 @@ class AlarmScheduler(private val context: Context) {
     /**
      * 取消鬧鐘排程
      */
-    fun cancel(alarm: AlarmEntity) {
+    fun cancel(
+        alarm: AlarmEntity,
+        effectiveVersion: Long = alarm.updatedAt,
+        reason: String? = null
+    ) {
         val intent = Intent(context, AlarmReceiver::class.java).apply {
             action = AlarmReceiver.ACTION_ALARM_TRIGGER
         }
@@ -115,7 +131,7 @@ class AlarmScheduler(private val context: Context) {
 
         alarmManager.cancel(pendingIntent)
         pendingIntent.cancel()
-        ledger.record(alarm, ScheduleResult("cancelled"))
+        ledger.record(alarm, ScheduleResult("cancelled", reason = reason), effectiveVersion)
 
         android.util.Log.d("AlarmScheduler", "Cancelled alarm ${alarm.id}")
         // [NexAlarmTest] 事件 2/4：鬧鐘已從 AlarmManager 移除

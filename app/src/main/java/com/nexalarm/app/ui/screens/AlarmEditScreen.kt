@@ -93,6 +93,7 @@ private fun AlarmEditContent(
     var showMaxSnoozeMenu by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
+    // 選單只顯示非系統資料夾
     val userFolders = remember(folders) { folders.filter { !it.isSystem } }
     val selectedFolder = remember(userFolders, selectedFolderId) {
         userFolders.find { it.id == selectedFolderId }
@@ -159,6 +160,7 @@ private fun AlarmEditContent(
             isRecurring = if (selectedFolderId != null) true else isRecurring,
             repeatDays = if (isRecurring) repeatDays else emptyList(),
             folderId = selectedFolderId,
+            folderClientId = selectedFolder?.clientId,
             vibrateOnly = vibrateOnly,
             volume = alarm?.volume ?: 80,
             ringtoneUri = ringtoneUri,

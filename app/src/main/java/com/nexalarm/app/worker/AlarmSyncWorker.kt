@@ -32,14 +32,23 @@ class AlarmSyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                 (applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(701, notification)
             }
             if (settings.authToken != token || applied < 0) return@withLock Result.success()
-            val dao = NexAlarmDatabase.getDatabase(applicationContext).alarmDao()
-            val result = AlarmSyncRepository.sync(token, dao.getAllAlarmsList())
+            val db = NexAlarmDatabase.getDatabase(applicationContext)
+            val result = AlarmSyncRepository.syncWithFolders(
+                token,
+                db.alarmDao().getAllAlarmsList(),
+                db.folderDao().getSyncableFolders()
+            )
             if (result.isFailure) {
                 val code = Regex("HTTP (\\d+)").find(result.exceptionOrNull()?.message.orEmpty())?.groupValues?.get(1)?.toIntOrNull() ?: 0
                 throw SyncFailure(code)
             }
+            val payload = result.getOrThrow()
             val applier = AlarmSyncApplier(applicationContext)
-            for (remote in result.getOrThrow()) {
+            for (remoteFolder in payload.folders) {
+                if (settings.authToken != token) break
+                applier.applyFolder(remoteFolder)
+            }
+            for (remote in payload.alarms) {
                 if (settings.authToken != token) break
                 applier.apply(remote)
             }
