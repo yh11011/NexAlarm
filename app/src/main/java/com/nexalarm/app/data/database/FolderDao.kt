@@ -7,14 +7,26 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface FolderDao {
 
-    @Query("SELECT * FROM folders ORDER BY isSystem DESC, name ASC")
+    @Query("SELECT * FROM folders WHERE is_deleted = 0 ORDER BY isSystem DESC, name ASC")
     fun getAllFolders(): Flow<List<FolderEntity>>
+
+    @Query("SELECT * FROM folders WHERE is_deleted = 0 ORDER BY isSystem DESC, name ASC")
+    suspend fun getAllFoldersList(): List<FolderEntity>
+
+    @Query("SELECT * FROM folders WHERE isSystem = 0")
+    suspend fun getSyncableFolders(): List<FolderEntity>
 
     @Query("SELECT * FROM folders WHERE id = :id")
     suspend fun getFolderById(id: Long): FolderEntity?
 
-    @Query("SELECT * FROM folders WHERE name = :name LIMIT 1")
+    @Query("SELECT * FROM folders WHERE clientId = :clientId LIMIT 1")
+    suspend fun getByClientId(clientId: String): FolderEntity?
+
+    @Query("SELECT * FROM folders WHERE name = :name AND is_deleted = 0 LIMIT 1")
     suspend fun findByName(name: String): FolderEntity?
+
+    @Query("SELECT id FROM folders WHERE is_deleted = 0 AND isEnabled = 0")
+    suspend fun getDisabledFolderIds(): List<Long>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(folder: FolderEntity): Long
@@ -25,9 +37,9 @@ interface FolderDao {
     @Delete
     suspend fun delete(folder: FolderEntity)
 
-    @Query("UPDATE folders SET isEnabled = :enabled WHERE id = :id")
-    suspend fun setEnabled(id: Long, enabled: Boolean)
+    @Query("UPDATE folders SET isEnabled = :enabled, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun setEnabled(id: Long, enabled: Boolean, updatedAt: Long = System.currentTimeMillis())
 
-    @Query("SELECT COUNT(*) FROM folders WHERE isSystem = 0")
+    @Query("SELECT COUNT(*) FROM folders WHERE isSystem = 0 AND is_deleted = 0")
     suspend fun getUserFolderCount(): Int
 }

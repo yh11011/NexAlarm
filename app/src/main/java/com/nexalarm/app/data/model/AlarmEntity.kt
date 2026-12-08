@@ -19,6 +19,7 @@ data class AlarmEntity(
     val isRecurring: Boolean = false,
     val repeatDays: List<Int> = emptyList(),
     val folderId: Long? = null,
+    val folderClientId: String? = null,
     val vibrateOnly: Boolean = false,
     val volume: Int = 80,
     val ringtoneUri: String = "",

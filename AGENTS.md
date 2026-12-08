@@ -5,7 +5,7 @@
 ## 特殊規則
 
 - Kotlin／Compose；資料透過 Repository、Room、Flow／StateFlow，UI 文字集中 Strings.kt。
-- 修改 Entity 時遞增 Room version、新增並註冊 migration，更新 schema 匯出。版本以程式為準（本次核對為 8），不可沿用舊文件 v7。
+- 修改 Entity 時遞增 Room version、新增並註冊 migration，更新 schema 匯出。版本以程式為準（本次核對為 10），不可沿用舊文件版本。
 - 鬧鐘排程透過 AlarmScheduler；保留精確排程權限 fallback、開機恢復與時區／重複日轉換。
 - Compose 設定透過 AppSettingsProvider；背景程序先同步偏好設定，不直接寫全域 Compose 狀態。
 - 可靠性需實體裝置測試；缺少裝置時清楚回報未驗證 Doze／省電等情境。

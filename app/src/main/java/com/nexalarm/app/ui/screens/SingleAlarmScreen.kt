@@ -25,7 +25,7 @@ fun SingleAlarmScreen(
     onAlarmToggle: (AlarmEntity) -> Unit
 ) {
     val singleAlarms = alarms.filter { !it.isRecurring }
-    val countdown = rememberCountdownText(singleAlarms)
+    val countdown = rememberCountdownText(singleAlarms, folders)
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {

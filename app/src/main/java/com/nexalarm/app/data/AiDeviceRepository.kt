@@ -44,20 +44,39 @@ object AiDeviceRepository {
     }
 
     suspend fun uploadSchedules(context: Context, token: String, settings: SettingsManager) {
-        val dao = com.nexalarm.app.data.database.NexAlarmDatabase.getDatabase(context).alarmDao()
+        val db = com.nexalarm.app.data.database.NexAlarmDatabase.getDatabase(context)
+        val dao = db.alarmDao()
+        val folderDao = db.folderDao()
         val ledger = ScheduleLedger(context)
         val scheduler = com.nexalarm.app.util.AlarmScheduler(context)
         val alarms = dao.getAllAlarmsList()
+        val foldersById = folderDao.getAllFoldersList().associateBy { it.id }
+        val foldersByClientId = foldersById.values.associateBy { it.clientId }
         for (alarm in alarms) {
             if (settings.authToken != token) return
-            // Initialize evidence for installations predating the ledger without resetting snooze.
-            if (ledger.current(alarm) == null) {
-                runCatching { if (alarm.isDeleted || !alarm.isEnabled) scheduler.cancel(alarm) else scheduler.schedule(alarm) }
+            val folder = alarm.folderId?.let { foldersById[it] } ?: alarm.folderClientId?.let { foldersByClientId[it] }
+            val folderEnabled = folder?.isEnabled ?: true
+            val folderUpdatedAt = folder?.updatedAt ?: 0L
+            val effectiveVersion = maxOf(alarm.updatedAt, folderUpdatedAt)
+            // Initialize evidence for installations predating the ledger or after group toggle without resetting snooze.
+            if (ledger.current(alarm, effectiveVersion) == null) {
+                runCatching {
+                    if (alarm.isDeleted || !alarm.isEnabled || !folderEnabled) {
+                        scheduler.cancel(alarm, effectiveVersion = effectiveVersion, reason = if (!alarm.isDeleted && alarm.isEnabled && !folderEnabled) "Group disabled" else null)
+                    } else {
+                        scheduler.schedule(alarm, folderEnabled = true, folderUpdatedAt = folderUpdatedAt)
+                    }
+                }
             }
         }
         for (chunk in alarms.chunked(20)) {
             if (settings.authToken != token) return
-            val body = JSONObject().put("alarms", org.json.JSONArray(chunk.map { ledger.report(it) }))
+            val reports = chunk.map { alarm ->
+                val folder = alarm.folderId?.let { foldersById[it] } ?: alarm.folderClientId?.let { foldersByClientId[it] }
+                val effectiveVersion = maxOf(alarm.updatedAt, folder?.updatedAt ?: 0L)
+                ledger.report(alarm, effectiveVersion)
+            }
+            val body = JSONObject().put("alarms", org.json.JSONArray(reports))
             val result = ApiClient.post("$BASE/devices/${deviceId(context, settings)}/schedule-status", body, token)
             if (result.code !in 200..299) throw SyncFailure(result.code)
         }
@@ -68,7 +87,7 @@ object AiDeviceRepository {
         val id = deviceId(context, settings)
         val registration = JSONObject().put("device_id", id).put("name", "${Build.MANUFACTURER} ${Build.MODEL}")
             .put("fcm_token", prefs.getString("fcm_token", ""))
-            .put("timezone", ZoneId.systemDefault().id).put("capabilities", 2)
+            .put("timezone", ZoneId.systemDefault().id).put("capabilities", 3)
             .put("app_version", com.nexalarm.app.BuildConfig.VERSION_NAME).put("app_version_code", com.nexalarm.app.BuildConfig.VERSION_CODE)
         val registered = ApiClient.post("$BASE/devices/register", registration, token)
         // A downgraded account may still acknowledge already-queued operations.
@@ -87,13 +106,50 @@ object AiDeviceRepository {
             val cacheKey = "receipt_$id:$opId"
             val cached = prefs.getString(cacheKey, null)
             val receipt = if (cached != null) JSONObject(cached) else {
-                val payload = operation.getJSONObject("alarm")
-                val remote = ServerAlarm(payload.getString("client_id"), payload.getJSONObject("data"),
-                    payload.getLong("updated_at"), payload.optBoolean("is_deleted"))
                 val result = try {
-                    applier.apply(remote, forceSchedule = true)!!
+                    if (operation.optString("kind") == "bundle") {
+                        val resultsByKey = linkedMapOf<String, com.nexalarm.app.util.AlarmScheduler.ScheduleResult>()
+                        val foldersArr = operation.optJSONArray("folders")
+                        if (foldersArr != null) {
+                            for (fi in 0 until foldersArr.length()) {
+                                val fObj = foldersArr.getJSONObject(fi)
+                                val remoteFolder = ServerFolder(
+                                    fObj.getString("client_id"),
+                                    fObj.getJSONObject("data"),
+                                    fObj.getLong("updated_at"),
+                                    fObj.optBoolean("is_deleted", false)
+                                )
+                                resultsByKey.putAll(applier.applyFolder(remoteFolder, forceReschedule = true))
+                            }
+                        }
+                        val alarmsArr = operation.optJSONArray("alarms")
+                        if (alarmsArr != null && alarmsArr.length() > 0) {
+                            for (ai in 0 until alarmsArr.length()) {
+                                val aObj = alarmsArr.getJSONObject(ai)
+                                val remoteAlarm = ServerAlarm(
+                                    aObj.getString("client_id"),
+                                    aObj.getJSONObject("data"),
+                                    aObj.getLong("updated_at"),
+                                    aObj.optBoolean("is_deleted", false)
+                                )
+                                applier.apply(remoteAlarm, forceSchedule = true)?.let {
+                                    resultsByKey[remoteAlarm.clientId] = it
+                                }
+                            }
+                        }
+                        AlarmSyncApplier.aggregateBundleResults(resultsByKey.values.toList())
+                    } else {
+                        val payload = operation.getJSONObject("alarm")
+                        val remote = ServerAlarm(
+                            payload.getString("client_id"),
+                            payload.getJSONObject("data"),
+                            payload.getLong("updated_at"),
+                            payload.optBoolean("is_deleted")
+                        )
+                        applier.apply(remote, forceSchedule = true)!!
+                    }
                 } catch (e: Exception) {
-                    com.nexalarm.app.util.AlarmScheduler.ScheduleResult("failed", reason = "Unable to schedule this alarm")
+                    com.nexalarm.app.util.AlarmScheduler.ScheduleResult("failed", reason = "Unable to apply this alarm operation")
                 }
                 applied++
                 JSONObject().put("operation_id", opId).put("version", operation.getLong("version"))

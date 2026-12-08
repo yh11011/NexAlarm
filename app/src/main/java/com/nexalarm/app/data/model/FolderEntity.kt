@@ -11,5 +11,9 @@ data class FolderEntity(
     val isEnabled: Boolean = true,
     val color: String = "#1A73E8",
     val isSystem: Boolean = false,
-    val emoji: String = "📁"
+    val emoji: String = "📁",
+    // 雲端／MCP 跨裝置同步欄位（v10 新增）
+    val clientId: String = java.util.UUID.randomUUID().toString(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    @androidx.room.ColumnInfo(name = "is_deleted") val isDeleted: Boolean = false
 )

@@ -40,17 +40,26 @@ class BootReceiver : BroadcastReceiver() {
     private suspend fun rescheduleAlarms(context: Context) {
         val database = NexAlarmDatabase.getDatabase(context)
         val alarmDao = database.alarmDao()
+        val folderDao = database.folderDao()
         val scheduler = AlarmScheduler(context)
 
+        val foldersById = folderDao.getAllFoldersList().associateBy { it.id }
         // 取得所有啟用的鬧鐘
         val enabledAlarms = alarmDao.getEnabledAlarmsList()
 
         Log.d("BootReceiver", "Found ${enabledAlarms.size} enabled alarms")
 
-        // 重新排程每一個鬧鐘
+        // 重新排程每一個鬧鐘（尊重群組總開關）
         enabledAlarms.forEach { alarm ->
-            runCatching { scheduler.schedule(alarm) }
-            Log.d("BootReceiver", "Rescheduled alarm: ${alarm.id} - ${alarm.title}")
+            val folder = alarm.folderId?.let { foldersById[it] }
+            runCatching {
+                scheduler.schedule(
+                    alarm,
+                    folderEnabled = folder?.isEnabled ?: true,
+                    folderUpdatedAt = folder?.updatedAt ?: 0L
+                )
+            }
+            Log.d("BootReceiver", "Rescheduled alarm: ${alarm.id} - ${alarm.title} (folderEnabled=${folder?.isEnabled ?: true})")
         }
     }
 

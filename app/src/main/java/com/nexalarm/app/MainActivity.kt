@@ -138,9 +138,11 @@ class MainActivity : ComponentActivity() {
         val repeatStr = uri.getQueryParameter("repeat")
         val silent = uri.getQueryParameter("silent")?.toBooleanStrictOrNull() ?: false
 
-        val folderId = if (folderName != null) {
-            val folder = folderRepo.findByName(folderName)
-            folder?.id ?: folderRepo.insert(FolderEntity(name = folderName))
+        val folderEntity = if (folderName != null) {
+            folderRepo.findByName(folderName) ?: FolderEntity(name = folderName).let { created ->
+                val newId = folderRepo.insert(created)
+                created.copy(id = newId)
+            }
         } else null
 
         val repeatDays = repeatStr?.split(",")?.mapNotNull { it.trim().toIntOrNull() } ?: emptyList()
@@ -149,13 +151,19 @@ class MainActivity : ComponentActivity() {
         val alarm = AlarmEntity(
             hour = hour, minute = minute, title = title, isEnabled = true,
             isRecurring = isRecurring, repeatDays = repeatDays,
-            folderId = folderId, vibrateOnly = silent
+            folderId = folderEntity?.id,
+            folderClientId = folderEntity?.takeIf { !it.isSystem }?.clientId,
+            vibrateOnly = silent
         )
         val alarmId = alarmRepo.insertOrUpdate(alarm)
         
         // 排程鬧鐘（讓 AlarmScheduler 產生 NexAlarmTest logcat 事件供測試腳本監聽）
         val scheduledAlarm = alarm.copy(id = alarmId)
-        AlarmScheduler.schedule(this, scheduledAlarm)
+        AlarmScheduler(this).schedule(
+            scheduledAlarm,
+            folderEnabled = folderEntity?.isEnabled ?: true,
+            folderUpdatedAt = folderEntity?.updatedAt ?: 0L
+        )
 
         runOnUiThread {
             Toast.makeText(this, "Alarm added: $title ${String.format("%02d:%02d", hour, minute)}", Toast.LENGTH_SHORT).show()

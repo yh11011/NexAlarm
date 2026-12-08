@@ -38,7 +38,7 @@ fun AlarmScreen(
         1 -> alarms.filter { it.isRecurring }
         else -> alarms
     }
-    val countdown = rememberCountdownText(filteredAlarms)
+    val countdown = rememberCountdownText(filteredAlarms, folders)
 
     Column(modifier = Modifier.fillMaxSize()) {
             // Header

@@ -67,8 +67,6 @@ private fun AlarmEditContent(
     var showSnoozeDelayMenu by remember { mutableStateOf(false) }
     var showMaxSnoozeMenu by remember { mutableStateOf(false) }
 
-    // 有資料夾時為資料夾模式（隱藏重複日與響鈴後保留）
-    val isFolderMode = selectedFolderId != null
     // 選單只顯示非系統資料夾
     val userFolders = remember(folders) { folders.filter { !it.isSystem } }
 
@@ -117,6 +115,7 @@ private fun AlarmEditContent(
                     modifier = Modifier.weight(1f)
                 )
                 TextButton(onClick = {
+                    val selectedFolder = folders.find { it.id == selectedFolderId && !it.isSystem }
                     val candidate = AlarmEntity(
                             id = alarm?.id ?: 0,
                             clientId = alarm?.clientId ?: java.util.UUID.randomUUID().toString(),
@@ -127,16 +126,15 @@ private fun AlarmEditContent(
                             scheduledDate = scheduledDate,
                             timePolicy = alarm?.timePolicy ?: "device_local",
                             ringtoneUri = alarm?.ringtoneUri ?: "",
-                            // 資料夾模式：不支援重複日，強制為單次
-                            isRecurring = if (isFolderMode) false else isRecurring,
-                            repeatDays = if (isFolderMode) emptyList() else (if (isRecurring) repeatDays else emptyList()),
+                            isRecurring = isRecurring,
+                            repeatDays = if (isRecurring) repeatDays else emptyList(),
                             folderId = selectedFolderId,
+                            folderClientId = selectedFolder?.clientId,
                             vibrateOnly = vibrateOnly,
                             volume = alarm?.volume ?: 80,
                             snoozeDelay = snoozeDelay,
                             maxSnoozeCount = maxSnoozeCount,
-                            // 資料夾模式：無「響鈴後保留」，固定為 false
-                            keepAfterRinging = if (isFolderMode) false else keepAfterRinging,
+                            keepAfterRinging = keepAfterRinging,
                             snoozeEnabled = snoozeEnabled,
                             createdAt = alarm?.createdAt ?: System.currentTimeMillis()
                         )
@@ -278,41 +276,39 @@ private fun AlarmEditContent(
                     }
                 }
 
-                // 重複日選擇（資料夾模式下隱藏）
-                if (!isFolderMode) {
-                    Spacer(modifier = Modifier.height(14.dp))
-                    EditRow(S.alarmDate, scheduledDate ?: S.nextOccurrence, true) { showDatePicker = true }
-                    if (scheduledDate != null) {
-                        TextButton(onClick = { scheduledDate = null; dateError = false }) { Text(S.clearDate) }
-                    }
-                    if (dateError) Text(S.datePassed, color = DangerRed, modifier = Modifier.padding(horizontal = 16.dp))
-                    EditLabel(S.repeatDaysLabel)
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        listOf("一", "二", "三", "四", "五", "六", "日").forEachIndexed { i, lbl ->
-                            val day = i + 1
-                            val sel = day in repeatDays
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (sel) AccentDim else DarkSurface)
-                                    .clickable {
-                                        scheduledDate = null
-                                        repeatDays = if (day in repeatDays) repeatDays - day else repeatDays + day
-                                        isRecurring = repeatDays.isNotEmpty()
-                                    }
-                                    .padding(vertical = 9.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    lbl, fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (sel) SecondaryBlue else TextSecondary
-                                )
-                            }
+                // 指定日期與重複日選擇（群組內鬧鐘同樣支援）
+                Spacer(modifier = Modifier.height(14.dp))
+                EditRow(S.alarmDate, scheduledDate ?: S.nextOccurrence, true) { showDatePicker = true }
+                if (scheduledDate != null) {
+                    TextButton(onClick = { scheduledDate = null; dateError = false }) { Text(S.clearDate) }
+                }
+                if (dateError) Text(S.datePassed, color = DangerRed, modifier = Modifier.padding(horizontal = 16.dp))
+                EditLabel(S.repeatDaysLabel)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    listOf("一", "二", "三", "四", "五", "六", "日").forEachIndexed { i, lbl ->
+                        val day = i + 1
+                        val sel = day in repeatDays
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (sel) AccentDim else DarkSurface)
+                                .clickable {
+                                    scheduledDate = null
+                                    repeatDays = if (day in repeatDays) repeatDays - day else repeatDays + day
+                                    isRecurring = repeatDays.isNotEmpty()
+                                }
+                                .padding(vertical = 9.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                lbl, fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (sel) SecondaryBlue else TextSecondary
+                            )
                         }
                     }
                 }
@@ -383,11 +379,8 @@ private fun AlarmEditContent(
                             }
                         }
                     }
-                    // 響鈴後保留（資料夾模式下隱藏）
-                    if (!isFolderMode) {
-                        EditDiv()
-                        EditToggleRow(S.keepAfterRingingLabel, S.keepAfterRingingSubtitle, keepAfterRinging) { keepAfterRinging = it }
-                    }
+                    EditDiv()
+                    EditToggleRow(S.keepAfterRingingLabel, S.keepAfterRingingSubtitle, keepAfterRinging) { keepAfterRinging = it }
                     EditDiv()
                     EditToggleRow(S.vibrateOnlyLabel, S.vibrateOnlySubtitle, vibrateOnly) { vibrateOnly = it }
                 }

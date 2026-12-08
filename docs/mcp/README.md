@@ -1,6 +1,6 @@
 # NexAlarm MCP
 
-Premium users can connect Codex and ChatGPT to **https://login.nex11.me/mcp** using OAuth. The Android app must be upgraded to the version with Room schema 9, opened while signed in, and registered on each target phone.
+Premium users can connect Codex and ChatGPT to **https://login.nex11.me/mcp** using OAuth. The Android app must be upgraded to the version with Room schema 10 (`1.2.0-beta.1`+, `capabilities=3`) for alarm groups and batch operations, opened while signed in, and registered on each target phone.
 
 ## Connect
 
@@ -13,13 +13,17 @@ For ChatGPT, use the supported custom MCP/Plugins flow with OAuth when Developer
 
 ## Tools and delivery
 
-- `list_alarms`: full `client_id`, all cloud alarms (including phone-created alarms), current versions, device count, per-phone exact/fallback/unconfirmed counts and local clocks. Each alarm includes device reports and their timestamps. Enabled is not evidence of scheduling.
-- `create_alarm`: hour/minute, optional `date` (`YYYY-MM-DD`) OR `repeat_days` (Mon=1…Sun=7), title and snooze/vibration settings. Include a unique `idempotency_key` and reuse it on retries.
-- `update_alarm`: `client_id`, `changes` object and idempotency key. Unspecified fields survive; `date:null` clears a date.
-- `delete_alarm`: client ID and idempotency key.
+- `list_alarms`: full `client_id`, all cloud groups and alarms (including phone-created alarms), effective enabled states (`alarm.isEnabled && group.isEnabled`), current versions, device count, per-phone exact/fallback/unconfirmed counts and local clocks. Enabled is not evidence of scheduling.
+- `list_groups`: lightweight summary of all groups (name, emoji, color, master switch `is_enabled`, alarm counts).
+- `create_alarm` / `create_alarms`: single or batch (1–20) alarm creation with hour/minute, optional `date` (`YYYY-MM-DD`) OR `repeat_days` (Mon=1…Sun=7), `group_id`/`group_name`, title, volume, vibrate-only, snooze (`snooze_enabled`, `snooze_delay`, `max_snooze_count`), and `keep_after_ringing`. Include a unique `idempotency_key` and reuse it on retries.
+- `update_alarm`: `client_id`, `changes` object and idempotency key. Unspecified fields survive; `date:null` clears a date and `group_id:null` ungroups an alarm.
+- `cancel_alarms`: **non-destructive** cancellation (`is_enabled=false` on target alarm(s), or disabling a group master switch while preserving individual alarm on/off memory). Default tool for conversational "取消／關掉／停用".
+- `setup_alarm_group`: one-shot create/update of a complete group (name, emoji, `#RRGGBB` color, master toggle `is_enabled`, optional `defaults`, and 0–30 alarms; `unlisted_action` defaults to `"keep"`, supports `"disable"` without deleting or `"delete"` only on explicit deletion requests).
+- `update_group`: toggle a group's master switch (`is_enabled`), rename, or edit emoji/color by `group_id` or `group_name`.
+- `delete_alarm` / `delete_alarms` / `delete_group`: **destructive** removal; only call when the user explicitly asks to delete ("刪除／刪掉"). `delete_group` keeps alarms ungrouped unless `delete_alarms=true`.
 - `get_delivery_status`: operation ID.
 
-Mutations snapshot currently registered phones and return their receipts after at most 20 seconds of waiting (plus a bounded push attempt). `complete:true` requires every phone to confirm exact scheduling or cancellation. `fallback` is inexact scheduling; `pending`, `failed` and `superseded` are not success. With no registered phones, the cloud alarm is saved but completion is false.
+Mutations snapshot currently registered phones and return their receipts after at most 20 seconds of waiting (plus a bounded push attempt). `complete:true` requires every phone to confirm exact scheduling, cancellation, or metadata sync (`scheduled`/`cancelled`/`synced`). `fallback` is inexact scheduling; `pending`, `failed` and `superseded` are not success. With no registered phones, cloud state is saved but completion is false. Devices on older schema 9 (`capabilities=2`) continue supporting single ungrouped alarms and report an upgrade-required failure on group/batch operations.
 
 Times use **each phone's local timezone**. A dated alarm preserves its calendar date; an overdue date is rejected by the phone instead of rolling into tomorrow. DST gaps shift forward and overlaps choose the first occurrence. Relative dates must be resolved explicitly; ask the user if phones' local dates make the request ambiguous.
 

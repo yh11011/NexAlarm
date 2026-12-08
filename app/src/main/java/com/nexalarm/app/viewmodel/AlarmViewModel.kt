@@ -28,6 +28,7 @@ class AlarmViewModel(application: Application) : AndroidViewModel(application) {
 
     private val database = NexAlarmDatabase.getDatabase(application)
     private val alarmDao = database.alarmDao()
+    private val folderDao = database.folderDao()
     private val repository = AlarmRepository(alarmDao)
     private val scheduler = AlarmScheduler(application)
     private val settings = SettingsManager(application)
@@ -38,11 +39,12 @@ class AlarmViewModel(application: Application) : AndroidViewModel(application) {
         com.nexalarm.app.data.AiDeviceRepository.enqueue(getApplication())
         viewModelScope.launch {
             // getAllAlarmsList() 包含軟刪除（is_deleted=true）的鬧鐘，
-            // 同步時會帶 is_deleted:true 送至伺服器；伺服器確認後 applyServerAlarms 會硬刪
+            // 同步時會帶 is_deleted:true 送至伺服器；伺服器確認後 applyServerSync 會硬刪
             val localAlarms = alarmDao.getAllAlarmsList()
-            AlarmSyncRepository.sync(token, localAlarms)
-                .onSuccess { serverAlarms ->
-                    applyServerAlarms(serverAlarms)
+            val localFolders = folderDao.getSyncableFolders()
+            AlarmSyncRepository.syncWithFolders(token, localAlarms, localFolders)
+                .onSuccess { payload ->
+                    applyServerSync(payload)
                 }
                 .onFailure { e ->
                     // Token 過期（401）：自動清除登入狀態，下次操作或開啟帳號頁時提示重新登入
@@ -53,11 +55,23 @@ class AlarmViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private suspend fun applyServerAlarms(serverAlarms: List<com.nexalarm.app.data.ServerAlarm>) {
+    private suspend fun applyServerSync(payload: com.nexalarm.app.data.SyncResultPayload) {
         com.nexalarm.app.data.AiDeviceRepository.syncMutex.withLock {
             val applier = com.nexalarm.app.data.AlarmSyncApplier(getApplication())
-            for (remote in serverAlarms) applier.apply(remote)
+            for (remoteFolder in payload.folders) applier.applyFolder(remoteFolder)
+            for (remote in payload.alarms) applier.apply(remote)
         }
+    }
+
+    private suspend fun scheduleRespectingFolder(alarm: AlarmEntity) {
+        val folder = alarm.folderId?.let { folderDao.getFolderById(it) }?.takeIf { !it.isDeleted }
+        scheduler.schedule(alarm, folderEnabled = folder?.isEnabled ?: true, folderUpdatedAt = folder?.updatedAt ?: 0L)
+    }
+
+    private suspend fun resolveFolderClientId(alarm: AlarmEntity): AlarmEntity {
+        val fid = alarm.folderId ?: return alarm.copy(folderClientId = null)
+        val folder = folderDao.getFolderById(fid)?.takeIf { !it.isSystem && !it.isDeleted }
+        return alarm.copy(folderClientId = folder?.clientId)
     }
 
     /** 新增鬧鐘超過免費版上限時觸發（UI 可收集並顯示升級提示） */
@@ -112,8 +126,8 @@ class AlarmViewModel(application: Application) : AndroidViewModel(application) {
     fun saveAlarm(alarm: AlarmEntity) {
         // 確保每次儲存都更新 updatedAt
         val now = System.currentTimeMillis()
-        val alarmWithTime = alarm.copy(updatedAt = now)
         viewModelScope.launch {
+            val alarmWithTime = resolveFolderClientId(alarm.copy(updatedAt = now))
             // 同資料夾相同時間衝突檢查（新增與編輯均適用）
             if (repository.hasTimeConflict(alarmWithTime)) {
                 _alarmDuplicateError.emit(Unit)
@@ -128,10 +142,10 @@ class AlarmViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 // 使用 insertOrUpdate 防止相同鬧鐘重複新增（依 hour+minute+title+folderId+repeatDays 去重）
                 val newId = repository.insertOrUpdate(alarmWithTime)
-                scheduler.schedule(alarmWithTime.copy(id = newId))
+                scheduleRespectingFolder(alarmWithTime.copy(id = newId))
             } else {
                 alarmDao.update(alarmWithTime)
-                scheduler.schedule(alarmWithTime)
+                scheduleRespectingFolder(alarmWithTime)
             }
             triggerSync()
         }
@@ -139,13 +153,13 @@ class AlarmViewModel(application: Application) : AndroidViewModel(application) {
 
     /**
      * 切換鬧鐘啟用狀態
-     * ⚠️ 重點：會自動排程或取消排程
+     * ⚠️ 重點：會自動排程或取消排程（尊重所屬群組總開關）
      */
     fun toggleAlarm(alarm: AlarmEntity) {
         val updated = alarm.copy(isEnabled = !alarm.isEnabled, updatedAt = System.currentTimeMillis())
         viewModelScope.launch {
             alarmDao.update(updated)
-            if (updated.isEnabled) scheduler.schedule(updated) else scheduler.cancel(updated)
+            scheduleRespectingFolder(updated)
             triggerSync()
         }
     }
@@ -228,10 +242,11 @@ class AlarmViewModel(application: Application) : AndroidViewModel(application) {
      * 更新鬧鐘（含排程）
      */
     fun updateAlarm(alarm: AlarmEntity) {
-        val updated = alarm.copy(updatedAt = System.currentTimeMillis())
+        val now = System.currentTimeMillis()
         viewModelScope.launch {
+            val updated = resolveFolderClientId(alarm.copy(updatedAt = now))
             alarmDao.update(updated)
-            if (updated.isEnabled) scheduler.schedule(updated) else scheduler.cancel(updated)
+            scheduleRespectingFolder(updated)
             triggerSync()
         }
     }
