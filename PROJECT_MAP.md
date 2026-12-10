@@ -23,6 +23,7 @@ Android 交付 APK 與測試結果；release workflow 見 .github/workflows/rele
 
 每輪修改後核對並新增一筆，最多 20 筆，最新在前；純討論與唯讀查詢不新增。
 
+- 2026-12-10：啟用 `alarm.nex11.me/downloads/` 正式簽章 APK 直接分發與 `scripts/publish_local_release.sh`，`UpdatePolicy` 支援本站下載來源並更新線上下載頁與 3 步安裝引導。
 - 2026-12-08：Room 升至 v10（新增資料夾跨裝置同步欄位與 `MIGRATION_9_10`），支援 MCP 複合／群組指令（`capabilities=3`）與群組總開關排程連動；版本升為 1.2.0-beta.1（versionCode 4）。
 - 2026-10-01：新增全鬧鐘排程紀錄與 MCP 逐手機統計、同步診斷、分批上傳及 App 內相容更新；Room 仍為 v9，版本升為 1.1.0-beta.2。
 - 2026-10-01：新增 Premium 私人遠端 MCP 連接、FCM 指令接收與逐裝置回報；Room 升至 v9，支援指定日期與各手機當地時間。
