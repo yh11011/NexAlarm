@@ -248,7 +248,8 @@ internal fun AppUpdateCard(updates: AppUpdateViewModel = viewModel()) {
 
             TextButton(
                 onClick = {
-                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(UpdatePolicy.SOURCE))) }
+                    val sourceUrl = state.release?.releaseUrl?.takeIf { it.startsWith("https://") } ?: UpdatePolicy.SOURCE
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(sourceUrl))) }
                 },
                 contentPadding = PaddingValues(horizontal = 8.dp)
             ) {

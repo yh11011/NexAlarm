@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -46,19 +47,97 @@ class AppUpdateViewModel(application: Application) : AndroidViewModel(applicatio
         mutable.value = State("checking")
         viewModelScope.launch {
             val result = runCatching {
-                val response = ApiClient.get("https://login.nex11.me/api/v1/app/releases/latest?channel=beta")
-                check(response.code in 200..299)
-                val json = JSONObject(response.body)
-                if (!json.getBoolean("available")) return@runCatching State("unavailable")
-                val release = ReleaseInfo(json.getString("package_name"), json.getString("version_name"), json.getLong("version_code"),
-                    json.getInt("min_sdk"), json.getLong("size_bytes"), json.getString("sha256"), json.getString("signer_sha256"),
-                    json.getString("apk_url"), json.getString("release_url"), json.optString("notes"))
+                val githubResult = runCatching { fetchGitHubRelease() }
+                val apiResult = runCatching { fetchBackendRelease() }
+                val candidates = listOfNotNull(githubResult.getOrNull(), apiResult.getOrNull())
+                if (candidates.isEmpty()) {
+                    return@runCatching if (githubResult.isSuccess || apiResult.isSuccess) State("unavailable") else State("check_failed")
+                }
+                val signers = installedSigners()
+                val installedCode = BuildConfig.VERSION_CODE.toLong()
+                val compatibleCandidates = candidates.filter {
+                    UpdatePolicy.compatible(it, app.packageName, installedCode, Build.VERSION.SDK_INT, signers)
+                }
+                val release = compatibleCandidates.maxByOrNull { it.versionCode }
+                    ?: candidates.maxByOrNull { it.versionCode }!!
                 if (release.versionCode <= BuildConfig.VERSION_CODE) State("current", release)
-                else if (!UpdatePolicy.compatible(release, app.packageName, BuildConfig.VERSION_CODE.toLong(), Build.VERSION.SDK_INT, installedSigners())) State("incompatible", release)
+                else if (!UpdatePolicy.compatible(release, app.packageName, installedCode, Build.VERSION.SDK_INT, signers)) State("incompatible", release)
                 else State("available", release)
             }
             mutable.value = result.getOrElse { State("check_failed") }
         }
+    }
+
+    private suspend fun fetchBackendRelease(): ReleaseInfo? {
+        val response = ApiClient.get("https://login.nex11.me/api/v1/app/releases/latest?channel=beta")
+        check(response.code in 200..299)
+        val json = JSONObject(response.body)
+        if (!json.optBoolean("available", false)) return null
+        return ReleaseInfo(
+            json.getString("package_name"),
+            json.getString("version_name"),
+            json.getLong("version_code"),
+            json.getInt("min_sdk"),
+            json.getLong("size_bytes"),
+            json.getString("sha256"),
+            json.getString("signer_sha256"),
+            json.getString("apk_url"),
+            json.getString("release_url"),
+            json.optString("notes"),
+        )
+    }
+
+    private suspend fun fetchGitHubRelease(): ReleaseInfo? = withContext(Dispatchers.IO) {
+        val connection = (URL("https://api.github.com/repos/yh11011/NexAlarm/releases?per_page=10").openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", "NexAlarm-Android/${BuildConfig.VERSION_NAME}")
+            connectTimeout = 10_000
+            readTimeout = 15_000
+        }
+        val body = try {
+            check(connection.responseCode in 200..299)
+            connection.inputStream.bufferedReader(Charsets.UTF_8).readText()
+        } finally {
+            connection.disconnect()
+        }
+        val releases = JSONArray(body)
+        for (i in 0 until releases.length()) {
+            val item = releases.getJSONObject(i)
+            if (item.optBoolean("draft", false)) continue
+            val assets = item.optJSONArray("assets") ?: continue
+            var apkUrl: String? = null
+            var updateJsonUrl: String? = null
+            for (j in 0 until assets.length()) {
+                val asset = assets.getJSONObject(j)
+                val name = asset.optString("name")
+                val url = asset.optString("browser_download_url")
+                if (name == "update.json") updateJsonUrl = url
+                else if (name.matches(Regex("NexAlarm-v[0-9]+\\.[0-9]+\\.[0-9]+(?:-beta\\.[0-9]+)?\\.apk"))) apkUrl = url
+            }
+            if (apkUrl == null || updateJsonUrl == null) continue
+            val metaConn = downloadConnection(updateJsonUrl)
+            val metaText = try {
+                check(metaConn.responseCode == 200)
+                metaConn.inputStream.bufferedReader(Charsets.UTF_8).readText()
+            } finally {
+                metaConn.disconnect()
+            }
+            val meta = JSONObject(metaText)
+            return@withContext ReleaseInfo(
+                packageName = meta.getString("package_name"),
+                versionName = meta.getString("version_name"),
+                versionCode = meta.getLong("version_code"),
+                minSdk = meta.getInt("min_sdk"),
+                size = meta.getLong("size_bytes"),
+                sha256 = meta.getString("sha256"),
+                signerSha256 = meta.getString("signer_sha256"),
+                apkUrl = apkUrl,
+                releaseUrl = item.getString("html_url"),
+                notes = item.optString("body"),
+            )
+        }
+        null
     }
 
     fun download(context: Context) {

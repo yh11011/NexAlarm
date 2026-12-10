@@ -8,8 +8,8 @@
   <title>NexAlarm — reliability-focused Android alarms</title>
   <link rel="icon" href="favicon.ico">
   <style>
-    :root{color-scheme:dark;--bg:#07111f;--card:#101d31;--text:#f4f7fb;--muted:#a9b7ca;--blue:#61a7ff;--line:#243750}
-    *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top,#142b4a,var(--bg) 45%);color:var(--text);font:16px/1.65 system-ui,-apple-system,sans-serif}main{max-width:980px;margin:auto;padding:40px 24px 80px}nav{display:flex;justify-content:space-between;align-items:center;gap:20px}nav img{width:190px;max-width:45vw}a{color:var(--blue)}.hero{padding:96px 0 72px}.eyebrow{color:var(--blue);font-weight:700;letter-spacing:.08em;text-transform:uppercase}.hero h1{font-size:clamp(42px,8vw,82px);line-height:1.02;margin:.2em 0}.hero p{max-width:720px;font-size:21px;color:var(--muted)}.actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}.button{display:inline-block;padding:12px 18px;border:1px solid var(--line);border-radius:12px;text-decoration:none;font-weight:700;background:var(--card)}.button.primary{background:var(--blue);color:#07111f;border-color:var(--blue)}.notice{border-left:4px solid #f4bd50;background:var(--card);padding:18px 20px;border-radius:8px;margin:22px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}.card{background:color-mix(in srgb,var(--card) 90%,transparent);border:1px solid var(--line);border-radius:16px;padding:22px}.card h3{margin-top:0}section{padding:34px 0}h2{font-size:32px}footer{border-top:1px solid var(--line);padding-top:24px;color:var(--muted)}code{color:#b9dcff}
+    :root{color-scheme:dark;--bg:#07111f;--card:#101d31;--text:#f4f7fb;--muted:#a9b7ca;--blue:#61a7ff;--line:#243750;--ok:#34d399}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top,#142b4a,var(--bg) 45%);color:var(--text);font:16px/1.65 system-ui,-apple-system,sans-serif}main{max-width:980px;margin:auto;padding:40px 24px 80px}nav{display:flex;justify-content:space-between;align-items:center;gap:20px}nav img{width:190px;max-width:45vw}a{color:var(--blue)}.hero{padding:96px 0 56px}.eyebrow{color:var(--blue);font-weight:700;letter-spacing:.08em;text-transform:uppercase}.hero h1{font-size:clamp(42px,8vw,82px);line-height:1.02;margin:.2em 0}.hero p{max-width:720px;font-size:21px;color:var(--muted)}.actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}.button{display:inline-block;padding:12px 18px;border:1px solid var(--line);border-radius:12px;text-decoration:none;font-weight:700;background:var(--card);cursor:pointer;color:var(--text)}.button.primary{background:var(--blue);color:#07111f;border-color:var(--blue)}.download-box{border:1px solid var(--line);background:color-mix(in srgb,var(--card) 92%,transparent);padding:24px;border-radius:16px;margin:22px 0}.download-meta{display:flex;flex-wrap:wrap;gap:10px 18px;color:var(--muted);font-size:14px;margin:10px 0 16px}.badge{display:inline-block;padding:3px 10px;border-radius:999px;background:color-mix(in srgb,var(--blue) 18%,transparent);color:var(--blue);font-weight:700;font-size:13px}.badge.ok{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}.sha{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12.5px;color:#b9dcff;word-break:break-all;background:#0a1526;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:12px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}.card{background:color-mix(in srgb,var(--card) 90%,transparent);border:1px solid var(--line);border-radius:16px;padding:22px}.card h3{margin-top:0}section{padding:34px 0}h2{font-size:32px}footer{border-top:1px solid var(--line);padding-top:24px;color:var(--muted)}code{color:#b9dcff}
   </style>
 </head>
 <body><main>
@@ -18,9 +18,28 @@
     <div class="eyebrow">Open-source Android beta</div>
     <h1>Complex schedules.<br>Honest verification.</h1>
     <p>NexAlarm 專注於 Android 鬧鐘真正困難的部分：Doze、process death、重開機、exact-alarm access、重複排程與群組管理。</p>
-    <div class="actions"><a class="button primary" href="https://github.com/yh11011/NexAlarm">查看原始碼</a><a class="button" href="https://github.com/yh11011/NexAlarm/issues/new?template=bug_report.yml">回報問題</a></div>
+    <div class="actions">
+      <a class="button primary" id="hero-download" href="#download">下載已簽章 APK</a>
+      <a class="button" href="https://github.com/yh11011/NexAlarm/releases">GitHub Releases</a>
+      <a class="button" href="https://github.com/yh11011/NexAlarm/issues/new?template=bug_report.yml">回報問題</a>
+    </div>
   </header>
-  <div class="notice"><strong>下載狀態：</strong>目前歷史 Release 是 debug build，不作為已驗證的公開下載。signed beta、checksum 與真機驗證完成後才會恢復下載按鈕。</div>
+  <section id="download" class="download-box" aria-live="polite">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+      <h2 style="margin:0;font-size:24px">正式簽章 APK 下載</h2>
+      <span class="badge" id="release-badge">讀取最新版本中…</span>
+    </div>
+    <p id="release-desc" style="color:var(--muted);margin:10px 0 0">自動同步 GitHub Releases（排除舊版 debug APK）與官方更新 API，安裝後可直接在 App 內檢查覆蓋更新。</p>
+    <div class="download-meta" id="release-meta">
+      <span>支援系統：Android 8.0+ (API 26)</span>
+    </div>
+    <div class="actions" style="margin-top:12px">
+      <a class="button primary" id="apk-download-btn" href="https://github.com/yh11011/NexAlarm/releases">前往 GitHub Releases</a>
+      <a class="button" id="release-notes-btn" href="https://github.com/yh11011/NexAlarm/releases">檢視發佈說明</a>
+      <a class="button" id="sha-link-btn" href="https://github.com/yh11011/NexAlarm/releases" style="display:none">下載 .sha256</a>
+    </div>
+    <div class="sha" id="release-sha" style="display:none"></div>
+  </section>
   <section><h2>Implemented in source</h2><div class="grid">
     <article class="card"><h3>Alarm reliability path</h3><p>可使用精確鬧鐘時採 <code>setAlarmClock()</code>；Android 12+ 未授權時降級為非精確的 <code>setAndAllowWhileIdle()</code>。</p></article>
     <article class="card"><h3>Schedule groups</h3><p>一次性與週期鬧鐘可用資料夾／群組整理，並支援群組切換、貪睡、音量與僅震動。</p></article>
@@ -28,8 +47,109 @@
   </div></section>
   <section><h2>Verification boundaries</h2><div class="grid">
     <article class="card"><h3>Repository verification</h3><p>CI 已設定執行 Android lint、JVM unit tests、debug build 與 Gradle Wrapper validation。程式庫定義了 14 個 instrumented reliability scenarios；PR run 結果才是該 commit 的驗證證據。</p></article>
-    <article class="card"><h3>Not yet established</h3><p>目前 commit 的完整 14 場景通過報告、多裝置／OEM matrix、正式 signed beta、Google Play review，以及所有外部服務的 end-to-end 驗證。</p></article>
+    <article class="card"><h3>Not yet established</h3><p>目前 commit 的完整 14 場景通過報告、多裝置／OEM matrix、Google Play review，以及所有外部服務的 end-to-end 驗證。</p></article>
   </div></section>
   <section><h2>AI-assisted, human-verified</h2><p>AI 工具用於加速實作、review、文件與 debugging；輸出不被預設為正確。可驗證結果來自程式碼、lint、tests、CI 與需要時的實體裝置測試，未驗證部分則明確保留。</p></section>
   <footer>MIT licensed · Android 8.0+ (min SDK 26) · <a href="https://github.com/yh11011/NexAlarm/blob/main/docs/ROADMAP.md">Roadmap</a> · <a href="https://github.com/yh11011/NexAlarm/blob/main/SECURITY.md">Security</a></footer>
-</main></body></html>
+</main>
+<script>
+(function () {
+  const SIGNED_APK_RE = /^NexAlarm-v\d+\.\d+\.\d+(?:-beta\.\d+)?\.apk$/;
+  const badge = document.getElementById('release-badge');
+  const desc = document.getElementById('release-desc');
+  const meta = document.getElementById('release-meta');
+  const heroBtn = document.getElementById('hero-download');
+  const dlBtn = document.getElementById('apk-download-btn');
+  const notesBtn = document.getElementById('release-notes-btn');
+  const shaBtn = document.getElementById('sha-link-btn');
+  const shaBox = document.getElementById('release-sha');
+
+  function formatMb(bytes) {
+    return bytes ? (bytes / (1024 * 1024)).toFixed(1) + ' MB' : '';
+  }
+
+  function renderRelease(info) {
+    badge.textContent = info.version + ' · 已簽章';
+    badge.classList.add('ok');
+    heroBtn.href = info.apkUrl;
+    heroBtn.textContent = '下載 ' + info.version + ' APK';
+    dlBtn.href = info.apkUrl;
+    dlBtn.textContent = '直接下載 ' + info.filename;
+    notesBtn.href = info.releaseUrl;
+    const parts = ['版本：' + info.version];
+    if (info.size) parts.push('檔案大小：' + formatMb(info.size));
+    if (info.sourceLabel) parts.push('來源：' + info.sourceLabel);
+    parts.push('支援系統：Android 8.0+ (API 26)');
+    meta.textContent = '';
+    for (const p of parts) {
+      const span = document.createElement('span');
+      span.textContent = p;
+      meta.appendChild(span);
+    }
+    if (info.shaUrl) {
+      shaBtn.href = info.shaUrl;
+      shaBtn.style.display = 'inline-block';
+    }
+    if (info.sha256) {
+      shaBox.textContent = 'SHA-256: ' + info.sha256;
+      shaBox.style.display = 'block';
+    }
+    if (info.notes) {
+      desc.textContent = info.notes;
+    }
+  }
+
+  async function fromGitHub() {
+    const res = await fetch('https://api.github.com/repos/yh11011/NexAlarm/releases?per_page=10', { cache: 'no-store' });
+    if (!res.ok) return null;
+    const list = await res.json();
+    for (const rel of list) {
+      if (rel.draft || !Array.isArray(rel.assets)) continue;
+      const apk = rel.assets.find(a => SIGNED_APK_RE.test(a.name));
+      if (!apk) continue;
+      const shaAsset = rel.assets.find(a => a.name === apk.name + '.sha256');
+      return {
+        version: rel.tag_name,
+        filename: apk.name,
+        apkUrl: apk.browser_download_url,
+        releaseUrl: rel.html_url,
+        shaUrl: shaAsset ? shaAsset.browser_download_url : null,
+        size: apk.size,
+        sourceLabel: 'GitHub Releases',
+        notes: '由 GitHub Actions 編譯、正式金鑰簽章並通過 apksigner 驗證，安裝後可直接於 App 內檢查更新。'
+      };
+    }
+    return null;
+  }
+
+  async function fromBackend() {
+    const res = await fetch('https://login.nex11.me/api/v1/app/releases/latest?channel=beta', { cache: 'no-store' });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data.available || !data.apk_url) return null;
+    const filename = data.apk_url.split('/').pop() || 'NexAlarm.apk';
+    return {
+      version: 'v' + data.version_name,
+      filename: filename,
+      apkUrl: data.apk_url,
+      releaseUrl: data.release_url || 'https://github.com/yh11011/NexAlarm/releases',
+      sha256: data.sha256,
+      size: data.size_bytes,
+      sourceLabel: data.apk_url.includes('github.com') ? 'GitHub Releases' : '官方下載伺服器',
+      notes: data.notes || ''
+    };
+  }
+
+  (async function init() {
+    try {
+      const gh = await fromGitHub();
+      if (gh) { renderRelease(gh); return; }
+      const api = await fromBackend();
+      if (api) { renderRelease(api); return; }
+    } catch (_) {}
+    badge.textContent = '尚無已簽章 Release';
+    desc.textContent = '目前 GitHub Releases 僅有歷史 debug build，尚未發佈正式簽章 APK；完成簽章 Secrets 設定並推送 v*.*.*-beta.* tag 後將自動顯示下載按鈕。';
+  })();
+})();
+</script>
+</body></html>
