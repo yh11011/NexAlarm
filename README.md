@@ -70,6 +70,7 @@ Verified in this repository:
 - Fourteen reliability scenario methods exist in the instrumented test source.
 - Historical device-run result files are preserved with their failures and limitations.
 - The exact/inexact scheduling branches, boot receiver, foreground service, and Room migrations are present in source.
+- Release metadata extraction requires exactly one verified signer, handles V3.0 `apksigner` output, and falls back to `aapt2` when `aapt` is unavailable.
 
 Not yet established:
 
