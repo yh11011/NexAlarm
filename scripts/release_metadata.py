@@ -8,10 +8,14 @@ from pathlib import Path
 
 apk,apksigner,aapt,out = sys.argv[1:]
 certs = subprocess.check_output([apksigner,'verify','--print-certs',apk],text=True)
-signers = re.findall(r'Signer #\d+ certificate SHA-256 digest: ([a-fA-F0-9]{64})',certs)
+signers = list(dict.fromkeys(
+    s.lower()
+    for s in re.findall(r'Signer(?:\s+#\d+|:)\s+certificate SHA-256 digest:\s+([a-fA-F0-9]{64})',certs)
+))
 if len(signers) != 1:
     raise SystemExit('Exactly one verified APK signer is required')
-badging = subprocess.check_output([aapt,'dump','badging',apk],text=True)
+aapt_cmd = aapt if Path(aapt).exists() else str(Path(aapt).with_name('aapt2'))
+badging = subprocess.check_output([aapt_cmd,'dump','badging',apk],text=True)
 package = re.search(r"package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'",badging)
 minimum = re.search(r"(?:sdkVersion|minSdkVersion):'(\d+)'",badging)
 if not package or not minimum or package[1] != 'com.nexalarm.app':
