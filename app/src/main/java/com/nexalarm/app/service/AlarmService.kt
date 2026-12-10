@@ -428,15 +428,15 @@ class AlarmService : Service() {
      * - 非會議模式依單一鬧鐘設定播放鈴聲與震動
      */
     private fun startAlarm() {
-        val settingsManager = SettingsManager(this)
+        val focusModeActive = com.nexalarm.app.util.FocusModeScheduler.syncIfNeeded(this)
         val plan = AlarmPresentationPolicy.resolveAudioHapticPlan(
             vibrateOnly = vibrateOnly,
-            meetingModeActive = settingsManager.isMeetingMode,
+            meetingModeActive = focusModeActive,
             ringtoneUri = ringtoneUri,
         )
 
         if (!plan.shouldPlayRingtone && !plan.shouldVibrate) {
-            android.util.Log.d("AlarmService", "Alarm silenced completely by Meeting Mode")
+            android.util.Log.d("AlarmService", "Alarm silenced completely by Focus Mode")
             return
         }
         if (plan.shouldPlayRingtone) {
@@ -552,7 +552,7 @@ class AlarmService : Service() {
      */
     private fun createNotification(onlyAlertOnce: Boolean = false): Notification {
         val fullScreenPendingIntent = createFullScreenPendingIntent()
-        val contentText = if (SettingsManager(this).isMeetingMode) {
+        val contentText = if (com.nexalarm.app.util.FocusModeScheduler.syncIfNeeded(this)) {
             S.meetingModeActive
         } else {
             S.alarmRinging

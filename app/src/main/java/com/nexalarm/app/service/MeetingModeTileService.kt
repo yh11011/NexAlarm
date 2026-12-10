@@ -1,11 +1,11 @@
 package com.nexalarm.app.service
 
-import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import com.nexalarm.app.data.SettingsManager
 import com.nexalarm.app.ui.theme.S
 import com.nexalarm.app.ui.theme.isAppEnglish
+import com.nexalarm.app.util.FocusModeScheduler
 
 class MeetingModeTileService : TileService() {
 
@@ -15,14 +15,14 @@ class MeetingModeTileService : TileService() {
 
     override fun onStartListening() {
         super.onStartListening()
+        FocusModeScheduler.syncIfNeeded(applicationContext)
         updateTile()
     }
 
     override fun onClick() {
         super.onClick()
-        val isActive = settingsManager.isMeetingMode
-        settingsManager.isMeetingMode = !isActive
-        AlarmService.syncMeetingMode(applicationContext)
+        val isActive = FocusModeScheduler.syncIfNeeded(applicationContext)
+        FocusModeScheduler.setManualFocusMode(applicationContext, !isActive)
         updateTile()
     }
 
@@ -31,7 +31,7 @@ class MeetingModeTileService : TileService() {
         val isActive = settingsManager.isMeetingMode
         tile.state = if (isActive) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.label = if (isActive) {
-            if (isAppEnglish) "Meeting Mode ON" else "會議模式已開啟"
+            if (isAppEnglish) "Focus Mode ON" else "專注模式已開啟"
         } else {
             S.meetingMode
         }

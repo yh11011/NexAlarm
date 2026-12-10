@@ -1,12 +1,17 @@
 package com.nexalarm.app.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -17,7 +22,11 @@ import com.nexalarm.app.ui.components.NexEmptyState
 import com.nexalarm.app.ui.components.NexSegmentedRow
 import com.nexalarm.app.ui.components.NexTopBar
 import com.nexalarm.app.ui.components.rememberCountdownText
+import com.nexalarm.app.ui.components.settings.NexThemeGallerySheet
 import com.nexalarm.app.ui.theme.*
+import com.nexalarm.app.util.AlarmScheduler
+import com.nexalarm.app.util.AppSettingsProvider
+import java.util.Locale
 
 @Composable
 fun AlarmScreen(
@@ -27,7 +36,11 @@ fun AlarmScreen(
     onAlarmToggle: (AlarmEntity) -> Unit
 ) {
     val openMenu = LocalMenuAction.current
+    val context = LocalContext.current
+    val scheduler = remember(context) { AlarmScheduler(context) }
     var selectedTab by remember { mutableIntStateOf(0) }
+    var showThemeGallery by remember { mutableStateOf(false) }
+    val currentTheme = AppSettingsProvider.currentThemeMutableState.value.toSupportedTheme()
     val tabs = listOf(S.single, S.repeat)
 
     val filteredAlarms = when (selectedTab) {
@@ -36,13 +49,35 @@ fun AlarmScreen(
         else -> alarms
     }
     val countdown = rememberCountdownText(filteredAlarms, folders)
-    val enabledCount = filteredAlarms.count { alarm ->
-        val folderEnabled = alarm.folderId?.let { id -> folders.find { it.id == id }?.isEnabled ?: true } ?: true
-        alarm.isEnabled && folderEnabled
+    val enabledAlarms = remember(filteredAlarms, folders) {
+        filteredAlarms.filter { alarm ->
+            val folderEnabled = alarm.folderId?.let { id -> folders.find { it.id == id }?.isEnabled ?: true } ?: true
+            alarm.isEnabled && folderEnabled
+        }
+    }
+    val nextAlarmTimeText = remember(enabledAlarms) {
+        val now = System.currentTimeMillis()
+        val next = enabledAlarms
+            .filter { scheduler.getNextTriggerTime(it) > now }
+            .minByOrNull { scheduler.getNextTriggerTime(it) }
+        next?.let { String.format(Locale.getDefault(), "%02d:%02d", it.hour, it.minute) }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        NexTopBar(title = S.alarm, onMenuClick = openMenu)
+        NexTopBar(
+            title = S.alarm,
+            onMenuClick = openMenu,
+            trailing = {
+                IconButton(onClick = { showThemeGallery = true }) {
+                    ThemeAssetIcon(
+                        asset = LocalThemePack.current.icons.themePalette,
+                        contentDescription = S.quickThemeSwitch,
+                        tint = PrimaryBlue,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+        )
 
         NexSegmentedRow(
             options = tabs,
@@ -64,12 +99,13 @@ fun AlarmScreen(
         } else {
             AlarmHeroStatus(
                 countdown = countdown,
+                nextAlarmTimeText = nextAlarmTimeText,
                 alarmCount = filteredAlarms.size,
-                enabledCount = enabledCount
+                enabledCount = enabledAlarms.size
             )
             LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.weight(1f)
             ) {
                 items(filteredAlarms, key = { it.id }) { alarm ->
@@ -83,15 +119,24 @@ fun AlarmScreen(
             }
         }
     }
+
+    if (showThemeGallery) {
+        NexThemeGallerySheet(
+            currentTheme = currentTheme,
+            onSelectTheme = { AppSettingsProvider.setTheme(it) },
+            onDismiss = { showThemeGallery = false }
+        )
+    }
 }
 
 /**
- * Clean, card-free editorial countdown header (inspired by modern Clock apps).
- * Eliminates the bulky bordered summary box while keeping next-alarm status prominent.
+ * Comfortable ambient status header summarizing next ring countdown, target clock,
+ * and active alarm count without visual clutter.
  */
 @Composable
 private fun AlarmHeroStatus(
     countdown: String,
+    nextAlarmTimeText: String?,
     alarmCount: Int,
     enabledCount: Int
 ) {
@@ -99,32 +144,70 @@ private fun AlarmHeroStatus(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .nexGlassSurface(NexCornerRadius.card, elevated = hasActiveCountdown)
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                text = S.nextAlarmShort,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (hasActiveCountdown) PrimaryBlue else TextTertiary
-            )
-            Text(
-                text = "$enabledCount / $alarmCount ${S.enabledShort}",
-                fontSize = 12.sp,
-                color = TextTertiary,
-                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(if (hasActiveCountdown) PrimaryBlue else TextTertiary.copy(alpha = 0.45f))
+                )
+                Text(
+                    text = S.nextAlarmShort,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (hasActiveCountdown) PrimaryBlue else TextTertiary
+                )
+                if (hasActiveCountdown && nextAlarmTimeText != null) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(AccentDim)
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = nextAlarmTimeText,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = PrimaryBlue,
+                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                        )
+                    }
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (hasActiveCountdown) AccentDim else DarkCard.copy(alpha = 0.7f))
+                    .padding(horizontal = 9.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = "$enabledCount / $alarmCount ${S.enabledShort}",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = if (hasActiveCountdown) PrimaryBlue else TextTertiary,
+                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                )
+            }
         }
         Text(
             text = countdown.ifEmpty { S.allAlarmsOff },
-            fontSize = if (hasActiveCountdown) 24.sp else 19.sp,
+            fontSize = if (hasActiveCountdown) 21.sp else 17.sp,
             fontWeight = if (hasActiveCountdown) FontWeight.SemiBold else FontWeight.Medium,
             color = if (hasActiveCountdown) TextPrimary else TextSecondary,
-            lineHeight = 30.sp
+            lineHeight = 28.sp
         )
     }
 }

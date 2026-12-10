@@ -17,14 +17,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -69,6 +70,8 @@ private fun AlarmEditContent(
     onDelete: ((AlarmEntity) -> Unit)?
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val scheduler = remember(context) { com.nexalarm.app.util.AlarmScheduler(context) }
     val now = remember { Calendar.getInstance() }
     var hour by remember { mutableIntStateOf(alarm?.hour ?: now.get(Calendar.HOUR_OF_DAY)) }
     var minute by remember { mutableIntStateOf(alarm?.minute ?: now.get(Calendar.MINUTE)) }
@@ -193,6 +196,22 @@ private fun AlarmEditContent(
         )
     }
 
+    val liveRingPreview = remember(hour, minute, scheduledDate, repeatDays, isAppEnglish) {
+        val candidate = AlarmEntity(
+            hour = hour,
+            minute = minute,
+            isEnabled = true,
+            scheduledDate = scheduledDate,
+            repeatDays = repeatDays,
+            isRecurring = repeatDays.isNotEmpty()
+        )
+        if (com.nexalarm.app.util.AlarmTimeCalculator.nextTrigger(candidate) <= System.currentTimeMillis()) {
+            ""
+        } else {
+            scheduler.getTimeUntilText(candidate, isAppEnglish)
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         NexBackTopBar(
             title = if (isEditing) S.editAlarm else S.newAlarm,
@@ -263,6 +282,28 @@ private fun AlarmEditContent(
                 }
             }
 
+            if (liveRingPreview.isNotBlank()) {
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(AccentDim)
+                            .border(1.dp, PrimaryBlue.copy(alpha = 0.25f), RoundedCornerShape(999.dp))
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = liveRingPreview,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = PrimaryBlue
+                        )
+                    }
+                }
+            }
+
             // ── Schedule Section ──
             Column {
                 NexSectionHeader(title = S.scheduleSection, trailing = previewScheduleText)
@@ -274,6 +315,57 @@ private fun AlarmEditContent(
                         .padding(vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    // One-tap quick schedule presets for effortless setup
+                    val quickPresets = remember(selectedFolderId, isAppEnglish) {
+                        buildList {
+                            if (selectedFolderId == null) {
+                                add(S.once to emptyList<Int>())
+                            }
+                            add(S.weekdays to listOf(1, 2, 3, 4, 5))
+                            add(S.weekend to listOf(6, 7))
+                            add(S.everyDay to listOf(1, 2, 3, 4, 5, 6, 7))
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        quickPresets.forEach { (presetLabel, presetDays) ->
+                            val isSelectedPreset = scheduledDate == null && repeatDays.sorted() == presetDays
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(if (isSelectedPreset) AccentDim else DarkCard)
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (isSelectedPreset) PrimaryBlue else DarkBorder.copy(alpha = 0.45f),
+                                        shape = RoundedCornerShape(999.dp)
+                                    )
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        scheduledDate = null
+                                        dateError = false
+                                        repeatDays = presetDays
+                                        isRecurring = presetDays.isNotEmpty()
+                                    }
+                                    .padding(vertical = 7.dp, horizontal = 4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = presetLabel,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (isSelectedPreset) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (isSelectedPreset) PrimaryBlue else TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -294,6 +386,7 @@ private fun AlarmEditContent(
                                         shape = RoundedCornerShape(NexCornerRadius.compact)
                                     )
                                     .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         scheduledDate = null
                                         dateError = false
                                         repeatDays = if (sel) repeatDays - day else repeatDays + day
@@ -585,7 +678,12 @@ private fun AlarmEditContent(
                         contentColor = DangerRed
                     )
                 ) {
-                    Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                    ThemeAssetIcon(
+                        asset = LocalThemePack.current.icons.delete,
+                        contentDescription = null,
+                        tint = DangerRed,
+                        modifier = Modifier.size(18.dp)
+                    )
                     Spacer(Modifier.width(8.dp))
                     Text(S.deleteAlarmLabel, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }

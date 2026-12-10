@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="56dp"
+    android:height="32dp"
+    android:viewportWidth="56"
+    android:viewportHeight="32">
+    <path android:fillColor="#B85C24" android:pathData="M16,1 L40,1 A15,15 0 0,1 40,31 L16,31 A15,15 0 0,1 16,1 Z"/>
+    <!-- Cute tiny bone inside active track -->
+    <path android:strokeColor="#FFE4B5" android:strokeWidth="2.4" android:strokeLineCap="round"
+        android:pathData="M11,16 L18,16"/>
+    <path android:fillColor="#FFE4B5" android:pathData="M10.5,14.5 m-1.5,0 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0"/>
+    <path android:fillColor="#FFE4B5" android:pathData="M10.5,17.5 m-1.5,0 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0"/>
+    <path android:fillColor="#FFE4B5" android:pathData="M18.5,14.5 m-1.5,0 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0"/>
+    <path android:fillColor="#FFE4B5" android:pathData="M18.5,17.5 m-1.5,0 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0"/>
+</vector>

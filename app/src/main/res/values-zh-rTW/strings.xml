@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Nex Alarm</string>
-    <string name="meeting_mode">會議模式</string>
+    <string name="meeting_mode">專注模式</string>
     <string name="open_nex_alarm">開啟 Nex Alarm</string>
     <string name="widget_description">透明時鐘小工具，顯示日期與示意天氣。</string>
     <string name="widget_weather_sunny">晴朗天氣示意</string>

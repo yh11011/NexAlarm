@@ -30,6 +30,9 @@ NexAlarm contains 14 instrumented scenario methods in `AlarmReliabilityTest.kt`.
 
 Some scenarios change screen, DND, ringer, or power state. Review the test code and use a dedicated device; verify cleanup manually.
 
+> **WARNING — Personal Device & User Data Protection:**
+> Never run `connectedDebugAndroidTest` (or `adb uninstall` / `pm clear` / destructive scripts under `scripts/test/`) on a user's personal physical phone. On a phone with real user data, **only in-place APK updates (`./gradlew :app:installDebug` or `adb install -r`) are permitted**, and existing alarms, groups, databases, and `shared_prefs` must never be modified or cleared. Run `connectedDebugAndroidTest` strictly on an Android Emulator or a dedicated empty test device.
+
 ## Commands
 
 Local checks that do not need a device:

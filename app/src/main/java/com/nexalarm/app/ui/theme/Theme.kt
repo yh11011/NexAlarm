@@ -4,15 +4,13 @@ import android.app.Activity
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.nexalarm.app.util.AppSettingsProvider
 
@@ -26,80 +24,6 @@ var isDarkTheme: Boolean
 var isAppEnglish: Boolean
     get() = AppSettingsProvider.isAppEnglishMutableState.value
     set(value) = AppSettingsProvider.setLanguageEnglish(value)
-
-private val NexTypography = Typography(
-    displayLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 56.sp,
-        lineHeight = 62.sp,
-        letterSpacing = (-1).sp,
-        fontFeatureSettings = "tnum"
-    ),
-    headlineLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 30.sp,
-        lineHeight = 38.sp,
-        letterSpacing = (-0.5).sp
-    ),
-    headlineMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
-        letterSpacing = (-0.2).sp
-    ),
-    titleLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 20.sp,
-        lineHeight = 26.sp,
-        letterSpacing = 0.sp
-    ),
-    titleMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
-        letterSpacing = 0.sp
-    ),
-    bodyLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
-        letterSpacing = 0.sp
-    ),
-    bodyMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.sp
-    ),
-    bodySmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.1.sp
-    ),
-    labelLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.1.sp
-    ),
-    labelSmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.sp
-    )
-)
 
 object NexCornerRadius {
     val compact = 10.dp
@@ -118,57 +42,63 @@ private val NexShapes = Shapes(
 
 @Composable
 fun NexAlarmTheme(
+    themePackOverride: ThemePack? = null,
     content: @Composable () -> Unit
 ) {
-    val dark = isDarkTheme
+    val activePack = themePackOverride ?: AppSettingsProvider.currentThemePackMutableState.value
+    val palette = activePack.colors
+    val dark = palette.isDark
+    val typography = remember(activePack.typography) {
+        activePack.typography.toMaterialTypography()
+    }
     val colorScheme = if (dark) {
         darkColorScheme(
-            primary = PrimaryBlue,
-            onPrimary = TextOnPrimary,
-            primaryContainer = AccentDim,
-            onPrimaryContainer = PrimaryBlue,
-            secondary = SecondaryBlue,
-            background = DarkBackground,
-            onBackground = TextPrimary,
-            surface = DarkSurface,
-            onSurface = TextPrimary,
-            surfaceVariant = DarkCard,
-            onSurfaceVariant = TextSecondary,
-            surfaceContainerHighest = DarkCard,
-            outline = DarkBorder,
-            error = DangerRed
+            primary = palette.primary,
+            onPrimary = palette.onPrimary,
+            primaryContainer = palette.primary.copy(alpha = 0.15f),
+            onPrimaryContainer = palette.primary,
+            secondary = palette.secondary,
+            background = palette.background,
+            onBackground = palette.textPrimary,
+            surface = palette.surface,
+            onSurface = palette.textPrimary,
+            surfaceVariant = palette.card,
+            onSurfaceVariant = palette.textSecondary,
+            surfaceContainerHighest = palette.card,
+            outline = palette.border,
+            error = palette.danger
         )
     } else {
         lightColorScheme(
-            primary = PrimaryBlue,
-            onPrimary = TextOnPrimary,
-            primaryContainer = AccentDim,
-            onPrimaryContainer = PrimaryBlue,
-            secondary = SecondaryBlue,
-            background = DarkBackground,
-            onBackground = TextPrimary,
-            surface = DarkSurface,
-            onSurface = TextPrimary,
-            surfaceVariant = DarkCard,
-            onSurfaceVariant = TextSecondary,
-            surfaceContainerHighest = DarkCard,
-            outline = DarkBorder,
-            error = DangerRed
+            primary = palette.primary,
+            onPrimary = palette.onPrimary,
+            primaryContainer = palette.primary.copy(alpha = 0.15f),
+            onPrimaryContainer = palette.primary,
+            secondary = palette.secondary,
+            background = palette.background,
+            onBackground = palette.textPrimary,
+            surface = palette.surface,
+            onSurface = palette.textPrimary,
+            surfaceVariant = palette.card,
+            onSurfaceVariant = palette.textSecondary,
+            surfaceContainerHighest = palette.card,
+            outline = palette.border,
+            error = palette.danger
         )
     }
 
     val view = LocalView.current
-    if (!view.isInEditMode) {
-        val hasIllustration = CurrentThemeVisualSpec.hasIllustration
-        val statusBarArgb = if (hasIllustration) {
+    if (!view.isInEditMode && themePackOverride == null) {
+        val hasBackdrop = activePack.background.hasAtmosphericBackdrop
+        val statusBarArgb = if (hasBackdrop) {
             androidx.compose.ui.graphics.Color.Transparent.toArgb()
         } else {
-            DarkBackground.toArgb()
+            palette.background.toArgb()
         }
-        val navBarArgb = if (hasIllustration) {
-            DarkSurface.copy(alpha = CurrentThemeVisualSpec.bottomBarAlpha).toArgb()
+        val navBarArgb = if (hasBackdrop) {
+            palette.surface.copy(alpha = activePack.background.bottomBarAlpha).toArgb()
         } else {
-            DarkBackground.toArgb()
+            palette.background.toArgb()
         }
         SideEffect {
             val activity = view.context as? Activity ?: return@SideEffect
@@ -183,10 +113,12 @@ fun NexAlarmTheme(
         }
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = NexTypography,
-        shapes = NexShapes,
-        content = content
-    )
+    CompositionLocalProvider(LocalThemePack provides activePack) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = typography,
+            shapes = NexShapes,
+            content = content
+        )
+    }
 }

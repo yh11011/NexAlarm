@@ -4,8 +4,12 @@ import android.content.Context
 import androidx.compose.runtime.mutableStateOf
 import com.nexalarm.app.data.SettingsManager
 import com.nexalarm.app.ui.theme.AppTheme
+import com.nexalarm.app.ui.theme.ThemePack
+import com.nexalarm.app.ui.theme.ThemePackLoader
+import com.nexalarm.app.ui.theme.ThemePackRegistry
 import com.nexalarm.app.ui.theme.colors
 import com.nexalarm.app.ui.theme.toSupportedTheme
+import com.nexalarm.app.ui.theme.toThemePack
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,6 +38,7 @@ object AppSettingsProvider {
     val isDarkThemeMutableState = mutableStateOf(true)
     val isAppEnglishMutableState = mutableStateOf(false)
     val currentThemeMutableState = mutableStateOf(AppTheme.MINIMALIST)
+    val currentThemePackMutableState = mutableStateOf(ThemePackRegistry.defaultPack)
 
     /**
      * 初始化設定提供者
@@ -41,11 +46,14 @@ object AppSettingsProvider {
      */
     fun init(context: Context) {
         settingsManager = SettingsManager(context)
-        // 舊主題 ID 會正規化成支援的模式；深淺狀態必須跟隨正規化後的色票。
-        val supportedTheme = AppTheme.fromId(settingsManager.themeId).toSupportedTheme()
-        settingsManager.isDarkMode = supportedTheme.colors().isDark
+        ThemePackRegistry.registerExternalPacks(ThemePackLoader.loadInstalledExternalPacks(context))
+        val savedId = settingsManager.themeId
+        val resolvedPack = ThemePackRegistry.resolve(savedId)
+        val supportedTheme = AppTheme.fromId(savedId).toSupportedTheme()
+        settingsManager.isDarkMode = resolvedPack.colors.isDark
         currentThemeMutableState.value = supportedTheme
-        isDarkThemeMutableState.value = supportedTheme.colors().isDark
+        currentThemePackMutableState.value = resolvedPack
+        isDarkThemeMutableState.value = resolvedPack.colors.isDark
         isAppEnglishMutableState.value = settingsManager.isEnglish
     }
 
@@ -99,24 +107,42 @@ object AppSettingsProvider {
      * 同步所有設定（當需要確保與 SharedPreferences 一致時）
      * 用於 AlarmService 或其他背景服務確保狀態同步
      */
-    /** 設定主題，同時更新 Compose State 和 SharedPreferences */
+    /** 設定內建主題，同時更新 ThemePack、Compose State 和 SharedPreferences */
     fun setTheme(theme: AppTheme) {
         val supportedTheme = theme.toSupportedTheme()
+        val pack = supportedTheme.toThemePack()
         if (::settingsManager.isInitialized) {
-            settingsManager.themeId = supportedTheme.id
+            settingsManager.themeId = pack.id
             // 同步深色模式標誌（給非主題感知的系統元件使用）
-            settingsManager.isDarkMode = supportedTheme.colors().isDark
+            settingsManager.isDarkMode = pack.colors.isDark
         }
         currentThemeMutableState.value = supportedTheme
-        isDarkThemeMutableState.value = supportedTheme.colors().isDark
+        currentThemePackMutableState.value = pack
+        isDarkThemeMutableState.value = pack.colors.isDark
+    }
+
+    /** 依 ThemePack ID 切換主題包（同時支援內建主題包與外部下載 JSON 主題包） */
+    fun setThemePack(packId: String) {
+        val pack = ThemePackRegistry.resolve(packId)
+        val supportedTheme = AppTheme.fromId(pack.id).toSupportedTheme()
+        if (::settingsManager.isInitialized) {
+            settingsManager.themeId = pack.id
+            settingsManager.isDarkMode = pack.colors.isDark
+        }
+        currentThemeMutableState.value = supportedTheme
+        currentThemePackMutableState.value = pack
+        isDarkThemeMutableState.value = pack.colors.isDark
     }
 
     fun syncFromSharedPreferences() {
         if (::settingsManager.isInitialized) {
-            val supportedTheme = AppTheme.fromId(settingsManager.themeId).toSupportedTheme()
-            settingsManager.isDarkMode = supportedTheme.colors().isDark
+            val savedId = settingsManager.themeId
+            val pack = ThemePackRegistry.resolve(savedId)
+            val supportedTheme = AppTheme.fromId(savedId).toSupportedTheme()
+            settingsManager.isDarkMode = pack.colors.isDark
             currentThemeMutableState.value = supportedTheme
-            isDarkThemeMutableState.value = supportedTheme.colors().isDark
+            currentThemePackMutableState.value = pack
+            isDarkThemeMutableState.value = pack.colors.isDark
             isAppEnglishMutableState.value = settingsManager.isEnglish
         }
     }

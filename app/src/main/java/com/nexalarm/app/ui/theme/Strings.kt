@@ -152,11 +152,20 @@ object S {
     val language: String get() = if (isAppEnglish) "Language" else "語言"
     val theme: String get() = if (isAppEnglish) "Theme" else "主題"
     val themeClassicSection: String get() = if (isAppEnglish) "Classic Solid" else "經典純色"
+    val themeSkinPackSection: String get() = if (isAppEnglish) "Theme Skin Packs (Full Visual Kit)" else "造型主題包（全套視覺素材）"
+    val themeSkinPackBadge: String get() = if (isAppEnglish) "Full Skin" else "全套造型"
+    val themeFilterSkinPacks: String get() = if (isAppEnglish) "Skin Packs" else "造型主題包"
+    val themePreviewRinging: String get() = if (isAppEnglish) "Preview Ringing" else "預覽響鈴"
+    val themeLivingSection: String get() = if (isAppEnglish) "Living Ambient" else "動態氛圍主題"
     val themeIllustratedSection: String get() = if (isAppEnglish) "Illustrated Themes" else "插畫版面主題"
     val themeViewAll: String get() = if (isAppEnglish) "View all" else "查看全部"
-    val themeGalleryTitle: String get() = if (isAppEnglish) "Illustrated Themes" else "插畫主題櫥窗"
-    val themeLightGroup: String get() = if (isAppEnglish) "Daylight" else "淺色系"
-    val themeDarkGroup: String get() = if (isAppEnglish) "Night" else "深色系"
+    val themeGalleryTitle: String get() = if (isAppEnglish) "Theme Studio" else "主題櫥窗"
+    val themeFilterAll: String get() = if (isAppEnglish) "All" else "全部"
+    val themeFilterLiving: String get() = if (isAppEnglish) "Living" else "動態氛圍"
+    val themeFilterIllustrated: String get() = if (isAppEnglish) "Illustrated" else "插畫版面"
+    val quickThemeSwitch: String get() = if (isAppEnglish) "Switch theme" else "切換主題"
+    val themeLightGroup: String get() = if (isAppEnglish) "Daylight Comfort" else "淺色護眼"
+    val themeDarkGroup: String get() = if (isAppEnglish) "Night Comfort" else "深色舒眠"
     val darkMode: String get() = if (isAppEnglish) "Dark" else "深色"
     val lightMode: String get() = if (isAppEnglish) "Light" else "淺色"
     val timezone: String get() = if (isAppEnglish) "Timezone" else "時區"
@@ -217,7 +226,24 @@ object S {
     val homeNextAlarm: String get() = if (isAppEnglish) "Next alarm" else "下一個鬧鐘"
     val homeNoActiveAlarm: String get() = if (isAppEnglish) "No alarms set" else "尚未設定鬧鐘"
     fun homeActiveCount(n: Int): String = if (isAppEnglish) "$n active" else "$n 個已啟用"
+    val homeActiveAlarmsLabel: String get() = if (isAppEnglish) "Active alarms" else "啟用中鬧鐘"
+    val homeActiveGroupsLabel: String get() = if (isAppEnglish) "Active groups" else "啟用中群組"
     val goToAlarms: String get() = if (isAppEnglish) "Manage alarms" else "管理所有鬧鐘"
+
+    fun dayPeriodLabel(hour: Int): String = when (hour) {
+        in 5..8 -> if (isAppEnglish) "Dawn" else "清晨"
+        in 9..11 -> if (isAppEnglish) "Morning" else "上午"
+        in 12..17 -> if (isAppEnglish) "Afternoon" else "午後"
+        in 18..22 -> if (isAppEnglish) "Evening" else "夜晚"
+        else -> if (isAppEnglish) "Late night" else "深夜"
+    }
+
+    fun circadianGreeting(hour: Int): String = when (hour) {
+        in 5..10 -> if (isAppEnglish) "Good morning" else "早安，開啟清爽的一天"
+        in 11..16 -> if (isAppEnglish) "Good afternoon" else "午安，保持穩定節奏"
+        in 17..21 -> if (isAppEnglish) "Good evening" else "晚安，慢慢放鬆步調"
+        else -> if (isAppEnglish) "Rest well tonight" else "夜深了，安心好眠"
+    }
     val reliabilityTitle: String get() = if (isAppEnglish) "Alarm reliability" else "鬧鐘可靠性"
     val reliabilityReady: String get() = if (isAppEnglish) "Ready to ring" else "已準備好響鈴"
     val reliabilityNeedsAttention: String get() = if (isAppEnglish) "Needs attention" else "需要處理"
@@ -302,10 +328,29 @@ object S {
     val themeStyleDesc: String get() = if (isAppEnglish) "Choose your visual style" else "選擇你的視覺風格"
     val themePreview: String get() = if (isAppEnglish) "Preview" else "預覽"
 
-    // 會議模式
-    val meetingMode: String get() = if (isAppEnglish) "Meeting Mode" else "會議模式"
+    // 專注模式（原會議模式）
+    val meetingMode: String get() = if (isAppEnglish) "Focus Mode" else "專注模式"
     val meetingModeDesc: String get() = if (isAppEnglish) "Silence all alarm sound and vibration; show visual alert only" else "所有鬧鐘完全靜音（不響鈴、不震動），僅顯示提醒通知或畫面"
-    val meetingModeActive: String get() = if (isAppEnglish) "Meeting mode is ON" else "會議模式已開啟"
+    val meetingModeActive: String get() = if (isAppEnglish) "Focus mode is ON" else "專注模式已開啟"
+    val focusSchedulesTitle: String get() = if (isAppEnglish) "Auto schedule" else "自動排程"
+    val focusAddSchedule: String get() = if (isAppEnglish) "Add" else "新增時段"
+    val focusEditSchedule: String get() = if (isAppEnglish) "Edit schedule" else "編輯專注時段"
+    val focusNewSchedule: String get() = if (isAppEnglish) "New focus schedule" else "新增專注時段"
+    val focusNoSchedules: String get() = if (isAppEnglish) "No auto schedules set. Add time windows to toggle Focus Mode automatically." else "尚未設定自動排程，新增時段即可定時自動開啟與關閉。"
+    val focusStartTime: String get() = if (isAppEnglish) "Start" else "開始時間"
+    val focusEndTime: String get() = if (isAppEnglish) "End" else "結束時間"
+    val focusLabelHint: String get() = if (isAppEnglish) "Label (optional, e.g. Work, Study)" else "標籤（選填，例如：開會、讀書）"
+    val focusOvernightBadge: String get() = if (isAppEnglish) "Next day" else "隔日"
+    fun focusOvernightHint(endTime: String): String =
+        if (isAppEnglish) "Overnight schedule: ends at $endTime the next day" else "跨日排程：將於隔日 $endTime 自動關閉"
+    val focusSameTimeError: String get() = if (isAppEnglish) "Start and end times cannot be the same." else "開始與結束時間不能相同。"
+    val focusSelectDayError: String get() = if (isAppEnglish) "Select at least one day." else "請至少選擇一天。"
+    val focusDeleteSchedule: String get() = if (isAppEnglish) "Delete" else "刪除"
+    val focusActiveBySchedule: String get() = if (isAppEnglish) "Schedule active" else "排程生效中"
+    fun focusNextOn(time: String): String =
+        if (isAppEnglish) "Turns on at $time" else "將於 $time 自動開啟"
+    fun focusNextOff(time: String): String =
+        if (isAppEnglish) "Turns off at $time" else "將於 $time 自動關閉"
 
     val alarmDate: String get() = if (isAppEnglish) "Specific date" else "指定日期"
     val nextOccurrence: String get() = if (isAppEnglish) "Next occurrence" else "自動（下一次此時間）"

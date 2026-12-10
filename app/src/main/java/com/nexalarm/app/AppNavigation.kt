@@ -1,13 +1,13 @@
 package com.nexalarm.app
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -15,9 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -35,9 +33,12 @@ import com.nexalarm.app.receiver.AlarmReceiver
 import com.nexalarm.app.service.AlarmService
 import com.nexalarm.app.ui.components.ActiveRingingBanner
 import com.nexalarm.app.ui.components.BottomTab
+import com.nexalarm.app.ui.components.NexThemedFab
 import com.nexalarm.app.ui.components.PagerBottomBar
+import com.nexalarm.app.ui.components.settings.NexThemeGallerySheet
 import com.nexalarm.app.ui.screens.*
 import com.nexalarm.app.ui.theme.*
+import com.nexalarm.app.util.AppSettingsProvider
 import com.nexalarm.app.util.FeatureFlags
 import com.nexalarm.app.viewmodel.AlarmViewModel
 import com.nexalarm.app.viewmodel.FolderViewModel
@@ -48,25 +49,34 @@ import kotlinx.coroutines.launch
 
 private data class DrawerNavItem(
     val label: String,
-    val icon: ImageVector,
+    val selectedIcon: ThemeIconAsset,
+    val unselectedIcon: ThemeIconAsset,
     val route: String,
     val tabIndex: Int? = null
 )
 
-private val primaryDrawerItems
-    get() = listOf(
-        DrawerNavItem(S.home, Icons.Default.Home, "home"),
-        DrawerNavItem(S.alarm, Icons.Default.Alarm, "tabs", 0),
-        DrawerNavItem(S.folders, Icons.Default.Folder, "tabs", 1),
-        DrawerNavItem(S.stopwatch, Icons.Default.Timer, "tabs", 2),
-        DrawerNavItem(S.timer, Icons.Default.HourglassBottom, "tabs", 3)
-    )
+private fun primaryDrawerItems(icons: CustomIconPackSpec): List<DrawerNavItem> = listOf(
+    DrawerNavItem(
+        S.home,
+        ThemeIconAsset(ThemeImageSource.Vector(Icons.Default.Home)),
+        ThemeIconAsset(ThemeImageSource.Vector(Icons.Default.Home)),
+        "home",
+    ),
+    DrawerNavItem(S.alarm, icons.navAlarm.selected, icons.navAlarm.unselected, "tabs", 0),
+    DrawerNavItem(S.folders, icons.navFolders.selected, icons.navFolders.unselected, "tabs", 1),
+    DrawerNavItem(S.stopwatch, icons.navStopwatch.selected, icons.navStopwatch.unselected, "tabs", 2),
+    DrawerNavItem(S.timer, icons.navTimer.selected, icons.navTimer.unselected, "tabs", 3),
+)
 
-private val secondaryDrawerItems
-    get() = listOf(
-        DrawerNavItem(S.settings, Icons.Default.Settings, "settings"),
-        DrawerNavItem(S.account, Icons.Default.Person, "account")
-    )
+private fun secondaryDrawerItems(icons: CustomIconPackSpec): List<DrawerNavItem> = listOf(
+    DrawerNavItem(S.settings, icons.settings, icons.settings, "settings"),
+    DrawerNavItem(
+        S.account,
+        ThemeIconAsset(ThemeImageSource.Vector(Icons.Default.Person)),
+        ThemeIconAsset(ThemeImageSource.Vector(Icons.Default.Person)),
+        "account",
+    ),
+)
 
 @Composable
 fun NexAlarmMainContent(
@@ -115,6 +125,7 @@ fun NexAlarmMainContent(
     }
 
     var showFolderDialog by remember { mutableStateOf(false) }
+    var showDrawerThemeGallery by remember { mutableStateOf(false) }
 
     val alarmCountMap = remember(alarms, folders) {
         folders.associate { folder -> folder.id to alarms.count { it.folderId == folder.id } }
@@ -173,12 +184,31 @@ fun NexAlarmMainContent(
                         drawerContainerColor = DarkSurface,
                         modifier = Modifier.width(292.dp)
                     ) {
-                        val drawerVisualSpec = CurrentThemeVisualSpec
+                        val drawerPack = LocalThemePack.current
+                        val drawerBg = drawerPack.background
                         Box(modifier = Modifier.fillMaxWidth()) {
-                            val bannerRes = drawerVisualSpec.heroRes ?: drawerVisualSpec.backgroundRes
-                            if (bannerRes != null) {
-                                Image(
-                                    painter = painterResource(id = bannerRes),
+                            val bannerSource = drawerBg.heroImage ?: drawerBg.mainImage
+                            if (drawerBg.isLiving) {
+                                LivingAmbientBackdrop(
+                                    scene = drawerBg.livingScene,
+                                    colors = drawerPack.colors,
+                                    isPreview = true,
+                                    modifier = Modifier.matchParentSize()
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .matchParentSize()
+                                        .background(
+                                            Brush.verticalGradient(
+                                                0.0f to DarkSurface.copy(alpha = 0.45f),
+                                                0.68f to DarkSurface.copy(alpha = 0.65f),
+                                                1.0f to DarkSurface
+                                            )
+                                        )
+                                )
+                            } else if (bannerSource != null) {
+                                ThemeAssetImage(
+                                    source = bannerSource,
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
                                     alignment = Alignment.Center,
@@ -226,21 +256,25 @@ fun NexAlarmMainContent(
                                             )
                                         }
                                     }
-                                    if (drawerVisualSpec.hasIllustration) {
+                                    if (drawerBg.hasAtmosphericBackdrop) {
                                         Surface(
+                                            onClick = {
+                                                scope.launch { drawerState.close() }
+                                                showDrawerThemeGallery = true
+                                            },
                                             shape = RoundedCornerShape(6.dp),
                                             color = DarkCard.copy(alpha = 0.85f)
                                         ) {
                                             Text(
                                                 text = if (isAppEnglish) {
-                                                    drawerVisualSpec.artStyle.labelEn
+                                                    drawerPack.displayNameEn
                                                 } else {
-                                                    drawerVisualSpec.artStyle.labelZh
+                                                    drawerPack.displayNameZh
                                                 },
                                                 fontSize = 10.sp,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = TextSecondary,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                color = PrimaryBlue,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                             )
                                         }
                                     }
@@ -261,7 +295,7 @@ fun NexAlarmMainContent(
                         HorizontalDivider(color = DarkBorder.copy(alpha = 0.5f))
                         Spacer(Modifier.height(8.dp))
 
-                        primaryDrawerItems.forEach { item ->
+                        primaryDrawerItems(drawerPack.icons).forEach { item ->
                             val isSelected = if (item.tabIndex != null) {
                                 currentRoute == "tabs" && pagerState.currentPage == item.tabIndex
                             } else {
@@ -277,7 +311,7 @@ fun NexAlarmMainContent(
                         )
                         Spacer(Modifier.height(8.dp))
 
-                        secondaryDrawerItems.forEach { item ->
+                        secondaryDrawerItems(drawerPack.icons).forEach { item ->
                             val isSelected = currentRoute == item.route
                             DrawerEntry(item = item, isSelected = isSelected, onClick = { navigateDrawerItem(item) })
                         }
@@ -309,7 +343,7 @@ fun NexAlarmMainContent(
                     },
                     floatingActionButton = {
                         if (currentRoute == "tabs" && pagerState.currentPage <= 1) {
-                            FloatingActionButton(
+                            NexThemedFab(
                                 onClick = {
                                     when (pagerState.currentPage) {
                                         0 -> navController.navigate("alarm_edit/-1")
@@ -322,6 +356,7 @@ fun NexAlarmMainContent(
                                         }
                                     }
                                 },
+                                contentDescription = if (pagerState.currentPage == 0) S.newAlarm else S.newFolder,
                                 modifier = Modifier.graphicsLayer {
                                     val pos = pagerState.currentPage + pagerState.currentPageOffsetFraction
                                     val scale = when {
@@ -334,16 +369,7 @@ fun NexAlarmMainContent(
                                     scaleY = scale
                                     alpha = scale
                                 },
-                                containerColor = PrimaryBlue,
-                                contentColor = TextOnPrimary,
-                                shape = RoundedCornerShape(16.dp)
-                            ) {
-                                Icon(
-                                    Icons.Default.Add,
-                                    contentDescription = if (pagerState.currentPage == 0) S.newAlarm else S.newFolder,
-                                    tint = TextOnPrimary
-                                )
-                            }
+                            )
                         }
                     }
                 ) { padding ->
@@ -469,6 +495,14 @@ fun NexAlarmMainContent(
                                             restoreState = true
                                         }
                                         scope.launch { pagerState.animateScrollToPage(0) }
+                                    },
+                                    onGoToGroups = {
+                                        navController.navigate("tabs") {
+                                            popUpTo(navController.graph.startDestinationId) { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                        scope.launch { pagerState.animateScrollToPage(1) }
                                     }
                                 )
                             }
@@ -574,6 +608,13 @@ fun NexAlarmMainContent(
                     }
                 }
             }
+            if (showDrawerThemeGallery) {
+                NexThemeGallerySheet(
+                    currentTheme = AppSettingsProvider.currentThemeMutableState.value.toSupportedTheme(),
+                    onSelectTheme = { AppSettingsProvider.setTheme(it) },
+                    onDismiss = { showDrawerThemeGallery = false }
+                )
+            }
         }
     }
 }
@@ -586,9 +627,11 @@ private fun DrawerEntry(
 ) {
     NavigationDrawerItem(
         icon = {
-            Icon(
-                item.icon,
+            val iconAsset = if (isSelected) item.selectedIcon else item.unselectedIcon
+            ThemeAssetIcon(
+                asset = iconAsset,
                 contentDescription = item.label,
+                tint = if (isSelected) PrimaryBlue else TextSecondary,
                 modifier = Modifier.size(21.dp)
             )
         },

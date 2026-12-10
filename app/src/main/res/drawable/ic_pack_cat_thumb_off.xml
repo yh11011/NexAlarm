@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="26"
+    android:viewportHeight="26">
+    <path android:fillColor="#FFFBF7" android:strokeColor="#A68E82" android:strokeWidth="1.2" android:strokeLineJoin="round"
+        android:pathData="M5.5,10.5 L4.8,4.6 L10.2,7.0 C11.9,6.4 14.1,6.4 15.8,7.0 L21.2,4.6 L20.5,10.5 C21.4,11.9 21.8,13.5 21.8,15.0 C21.8,19.4 18.0,22.4 13.0,22.4 C8.0,22.4 4.2,19.4 4.2,15.0 C4.2,13.5 4.6,11.9 5.5,10.5 Z"/>
+    <!-- Sleeping closed eyes -->
+    <path android:strokeColor="#7A6257" android:strokeWidth="1.4" android:strokeLineCap="round"
+        android:pathData="M8.0,14.2 Q9.5,15.4 11.0,14.2 M15.0,14.2 Q16.5,15.4 18.0,14.2"/>
+    <path android:strokeColor="#A68E82" android:strokeWidth="1.2" android:strokeLineCap="round"
+        android:pathData="M12.0,17.0 Q13.0,17.8 14.0,17.0"/>
+</vector>

@@ -142,8 +142,13 @@ dependencies {
     // 背景同步（WorkManager）
     implementation(libs.work.runtime)
 
-    // kotlinx.serialization for Room schema compatibility
+    // kotlinx.serialization for Room schema compatibility & ThemePack manifests
     implementation(libs.kotlinx.serialization.json)
+
+    // ThemePack animations & external asset loading (Lottie + Coil GIF/WebP)
+    implementation(libs.lottie.compose)
+    implementation(libs.coil.compose)
+    implementation(libs.coil.gif)
 
     // Unit tests (JVM — no device needed)
     testImplementation(libs.junit)

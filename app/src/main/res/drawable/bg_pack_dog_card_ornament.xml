@@ -1,0 +1,18 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="80dp"
+    android:height="64dp"
+    android:viewportWidth="80"
+    android:viewportHeight="64">
+    <!-- Tilted cute bone watermark -->
+    <path android:strokeColor="#C67B3E" android:strokeWidth="6.0" android:strokeLineCap="round"
+        android:pathData="M37,49 L61,35"/>
+    <path android:fillColor="#C67B3E" android:pathData="M35,46 m-4.5,0 a4.5,4.5 0 1,0 9,0 a4.5,4.5 0 1,0 -9,0"/>
+    <path android:fillColor="#C67B3E" android:pathData="M39,52 m-4.5,0 a4.5,4.5 0 1,0 9,0 a4.5,4.5 0 1,0 -9,0"/>
+    <path android:fillColor="#C67B3E" android:pathData="M59,32 m-4.5,0 a4.5,4.5 0 1,0 9,0 a4.5,4.5 0 1,0 -9,0"/>
+    <path android:fillColor="#C67B3E" android:pathData="M63,38 m-4.5,0 a4.5,4.5 0 1,0 9,0 a4.5,4.5 0 1,0 -9,0"/>
+    <!-- Tiny puppy paw -->
+    <path android:fillColor="#D9A066" android:pathData="M19,45 m-4.2,0 a4.2,3.4 0 1,0 8.4,0 a4.2,3.4 0 1,0 -8.4,0"/>
+    <path android:fillColor="#D9A066" android:pathData="M14.5,40 m-1.6,0 a1.6,2.0 0 1,0 3.2,0 a1.6,2.0 0 1,0 -3.2,0"/>
+    <path android:fillColor="#D9A066" android:pathData="M19,38 m-1.7,0 a1.7,2.1 0 1,0 3.4,0 a1.7,2.1 0 1,0 -3.4,0"/>
+    <path android:fillColor="#D9A066" android:pathData="M23.5,40 m-1.6,0 a1.6,2.0 0 1,0 3.2,0 a1.6,2.0 0 1,0 -3.2,0"/>
+</vector>

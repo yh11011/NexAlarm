@@ -54,10 +54,25 @@ class SettingsManager(private val context: Context) {
             else prefs.edit().remove("time_zone_id").apply()
         }
 
-    // 會議模式：開啟時所有鬧鐘完全靜音（不響鈴、不震動），僅顯示視覺提醒
+    // 專注模式（原會議模式）：開啟時所有鬧鐘完全靜音（不響鈴、不震動），僅顯示視覺提醒
+    // 保留 "meeting_mode" 鍵名以維持既有使用者設定相容性
     var isMeetingMode: Boolean
         get() = prefs.getBoolean("meeting_mode", false)
         set(value) = prefs.edit().putBoolean("meeting_mode", value).apply()
+
+    // 專注模式自動排程清單（JSON 儲存）
+    var focusSchedules: List<com.nexalarm.app.data.model.FocusSchedule>
+        get() = com.nexalarm.app.data.model.FocusSchedule.listFromJsonString(
+            prefs.getString("focus_schedules", null)
+        )
+        set(value) = prefs.edit()
+            .putString("focus_schedules", com.nexalarm.app.data.model.FocusSchedule.listToJsonString(value))
+            .apply()
+
+    // 上次評估排程或使用者手動切換專注模式的時間戳記（用於避免手動覆蓋被重複改寫）
+    var focusLastEvaluatedAt: Long
+        get() = prefs.getLong("focus_last_evaluated_at", 0L)
+        set(value) = prefs.edit().putLong("focus_last_evaluated_at", value).apply()
 
     var isPremium: Boolean
         get() = prefs.getBoolean("is_premium", false)

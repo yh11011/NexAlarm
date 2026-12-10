@@ -24,7 +24,7 @@ class RefinedMinimalistThemeTest {
         assertEquals(5, AppTheme.illustratedThemes.count { !it.colors().isDark })
         assertEquals(5, AppTheme.illustratedThemes.count { it.colors().isDark })
         assertEquals(
-            AppTheme.classicThemes + AppTheme.illustratedThemes,
+            AppTheme.classicThemes + AppTheme.themePackThemes + AppTheme.livingThemes + AppTheme.illustratedThemes,
             AppTheme.selectableThemes
         )
 

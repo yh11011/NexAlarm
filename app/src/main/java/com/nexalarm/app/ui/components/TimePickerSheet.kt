@@ -1,6 +1,7 @@
 package com.nexalarm.app.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -12,13 +13,16 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -164,6 +168,7 @@ fun WheelPicker(
     val itemHeight = itemHeightDp
     val visibleItems = visibleItemCount
     val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
     val itemHeightPx = with(LocalDensity.current) { itemHeight.toPx() }
 
     val itemCount = items.size
@@ -210,6 +215,12 @@ fun WheelPicker(
             }
     }
 
+    LaunchedEffect(centeredItem) {
+        if (listState.isScrollInProgress) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
+
     LaunchedEffect(selectedItem) {
         if (centeredItem != selectedItem) {
             val targetIndex = middleBase + items.indexOf(selectedItem).coerceAtLeast(0)
@@ -232,28 +243,48 @@ fun WheelPicker(
         Box(
             modifier = Modifier
                 .height(itemHeight * visibleItems)
-                .width(pickerWidth)
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
-                    val fadeFraction = ((visibleItems / 2f - 0.2f) / visibleItems).coerceIn(0.15f, 0.42f)
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            fadeFraction to Color.Black,
-                            1f - fadeFraction to Color.Black,
-                            1f to Color.Transparent
-                        ),
-                        blendMode = BlendMode.DstIn
-                    )
-                }
+                .width(pickerWidth),
+            contentAlignment = Alignment.Center
         ) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                flingBehavior = snapFlingBehavior,
-                contentPadding = PaddingValues(vertical = itemHeight * (visibleItems / 2))
+            // Soft focal selection lens behind the centered value
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(itemHeight)
+                    .padding(horizontal = 4.dp)
+                    .clip(RoundedCornerShape(NexCornerRadius.compact))
+                    .background(AccentDim.copy(alpha = 0.42f))
+                    .border(
+                        width = 1.dp,
+                        color = PrimaryBlue.copy(alpha = 0.24f),
+                        shape = RoundedCornerShape(NexCornerRadius.compact)
+                    )
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        val fadeFraction = ((visibleItems / 2f - 0.2f) / visibleItems).coerceIn(0.15f, 0.42f)
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                fadeFraction to Color.Black,
+                                1f - fadeFraction to Color.Black,
+                                1f to Color.Transparent
+                            ),
+                            blendMode = BlendMode.DstIn
+                        )
+                    }
             ) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    flingBehavior = snapFlingBehavior,
+                    contentPadding = PaddingValues(vertical = itemHeight * (visibleItems / 2))
+                ) {
                 items(totalCount) { virtualIndex ->
                     val realIndex = ((virtualIndex % itemCount) + itemCount) % itemCount
                     val item = items[realIndex]
@@ -295,5 +326,6 @@ fun WheelPicker(
                 }
             }
         }
+    }
     }
 }

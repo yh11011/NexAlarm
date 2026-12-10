@@ -17,9 +17,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -36,7 +34,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -197,36 +197,52 @@ private fun TimerSetupContent(
                     )
                 }
 
-                Row(
+                // Balanced 3x2 preset grid so all 6 quick durations are comfortably visible at once
+                val haptic = LocalHapticFeedback.current
+                val presets = remember {
+                    listOf(1 to 60, 5 to 300, 10 to 600, 15 to 900, 30 to 1800, 60 to 3600)
+                }
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically
+                        .widthIn(max = 340.dp)
+                        .padding(horizontal = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    listOf(1 to 60, 5 to 300, 10 to 600, 15 to 900, 30 to 1800, 60 to 3600).forEach { (mins, seconds) ->
-                        val isCurrentPreset = currentTotal == seconds
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(if (isCurrentPreset) AccentDim else DarkSurface)
-                                .border(
-                                    width = 1.dp,
-                                    color = if (isCurrentPreset) PrimaryBlue else DarkBorder.copy(alpha = 0.5f),
-                                    shape = RoundedCornerShape(999.dp)
-                                )
-                                .clickable { onPresetSelected(seconds) }
-                                .padding(horizontal = 15.dp, vertical = 8.dp)
+                    presets.chunked(3).forEach { rowPresets ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = S.timerPreset(mins),
-                                fontSize = 13.sp,
-                                fontWeight = if (isCurrentPreset) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (isCurrentPreset) PrimaryBlue else TextSecondary,
-                                maxLines = 1,
-                                softWrap = false
-                            )
+                            rowPresets.forEach { (mins, seconds) ->
+                                val isCurrentPreset = currentTotal == seconds
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(if (isCurrentPreset) AccentDim else DarkSurface.copy(alpha = CurrentThemeVisualSpec.surfaceAlpha))
+                                        .border(
+                                            width = 1.dp,
+                                            color = if (isCurrentPreset) PrimaryBlue else DarkBorder.copy(alpha = 0.5f),
+                                            shape = RoundedCornerShape(999.dp)
+                                        )
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onPresetSelected(seconds)
+                                        }
+                                        .padding(vertical = 10.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = S.timerPreset(mins),
+                                        fontSize = 13.sp,
+                                        fontWeight = if (isCurrentPreset) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = if (isCurrentPreset) PrimaryBlue else TextSecondary,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -315,6 +331,16 @@ private fun TimerRunningContent(
 
                         val sweepAngle = 360f * animatedProgress
                         if (sweepAngle > 0f) {
+                            // Subtle outer ambient halo behind the active progress arc
+                            drawArc(
+                                color = ringColor.copy(alpha = 0.16f),
+                                startAngle = -90f,
+                                sweepAngle = sweepAngle,
+                                useCenter = false,
+                                style = Stroke(width = strokeWidth + 8.dp.toPx(), cap = StrokeCap.Round),
+                                topLeft = topLeft,
+                                size = ringSize
+                            )
                             drawArc(
                                 color = ringColor,
                                 startAngle = -90f,
@@ -348,12 +374,14 @@ private fun TimerRunningContent(
                         Modifier
                     }
                 ) {
+                    val typographySpec = LocalThemePack.current.typography
                     Text(
                         text = formatTimer(remainingSec),
                         fontSize = 46.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = typographySpec.displayFontFamily,
+                        fontWeight = typographySpec.clockWeightActive,
                         color = TextPrimary,
-                        letterSpacing = (-0.5).sp,
+                        letterSpacing = typographySpec.clockLetterSpacingSp.sp,
                         style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                     )
                     Spacer(modifier = Modifier.height(6.dp))
@@ -540,7 +568,7 @@ private fun formatTimer(totalSeconds: Int): String {
 private fun formatTotalDuration(totalSeconds: Int): String = S.totalDuration(totalSeconds)
 
 private fun playTimerFinishAlert(context: Context) {
-    if (com.nexalarm.app.data.SettingsManager(context).isMeetingMode) return
+    if (com.nexalarm.app.util.FocusModeScheduler.syncIfNeeded(context)) return
 
     try {
         val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)

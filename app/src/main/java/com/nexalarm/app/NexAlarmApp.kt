@@ -75,6 +75,9 @@ class NexAlarmApp : Application() {
         val settings = SettingsManager(this)
         FeatureFlags.isPremium = settings.isPremium
 
+        // 同步專注模式自動排程並註冊下一次切換時間
+        com.nexalarm.app.util.FocusModeScheduler.syncAndSchedule(this)
+
         // Android 15+ can use generated RemoteViews in the system widget picker.
         WidgetPreviewPublisher.publishAll(this)
 

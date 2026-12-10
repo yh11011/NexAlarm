@@ -130,11 +130,13 @@ fun SettingsScreen() {
             onSelect = { tzId ->
                 selectedTimezoneId = tzId
                 settingsManager.timeZoneId = tzId
+                com.nexalarm.app.util.FocusModeScheduler.syncAndSchedule(context)
                 showTimezoneDialog = false
             },
             onReset = {
                 selectedTimezoneId = null
                 settingsManager.timeZoneId = null
+                com.nexalarm.app.util.FocusModeScheduler.syncAndSchedule(context)
                 showTimezoneDialog = false
             },
             onDismiss = { showTimezoneDialog = false }

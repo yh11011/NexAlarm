@@ -15,8 +15,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Snooze
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -34,6 +32,7 @@ import com.nexalarm.app.data.database.NexAlarmDatabase
 import com.nexalarm.app.data.model.AlarmEntity
 import com.nexalarm.app.receiver.AlarmReceiver
 import com.nexalarm.app.service.AlarmService
+import com.nexalarm.app.ui.components.RingingMediaPlayer
 import com.nexalarm.app.ui.theme.*
 import com.nexalarm.app.util.AlarmPresentationPolicy
 import java.util.Calendar
@@ -180,10 +179,13 @@ fun AlarmRingingScreen(
     val dismissThresholdPx = with(density) { 100.dp.toPx() }
     var swipeDelta by remember { mutableFloatStateOf(0f) }
 
-    val hasIllustration = CurrentThemeVisualSpec.hasIllustration
-    val heroTextShadow = if (hasIllustration) {
+    val themePack = LocalThemePack.current
+    val palette = themePack.colors
+    val hasBackdrop = themePack.background.hasAtmosphericBackdrop || themePack.ringing.backdropImage != null
+    val hasCenterMedia = themePack.ringing.centerMedia !is RingingMediaSpec.None
+    val heroTextShadow = if (hasBackdrop) {
         Shadow(
-            color = DarkBackground.copy(alpha = 0.55f),
+            color = palette.background.copy(alpha = 0.62f),
             offset = Offset(0f, 2f),
             blurRadius = 10f
         )
@@ -210,7 +212,7 @@ fun AlarmRingingScreen(
                 .padding(horizontal = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(modifier = Modifier.weight(0.32f))
+            Spacer(modifier = Modifier.weight(if (hasCenterMedia) 0.22f else 0.32f))
 
             val month = now.get(Calendar.MONTH) + 1
             val day = now.get(Calendar.DAY_OF_MONTH)
@@ -218,7 +220,7 @@ fun AlarmRingingScreen(
             Text(
                 text = S.ringingDate(month, day, dow),
                 fontSize = 15.sp,
-                color = TextSecondary,
+                color = palette.textSecondary,
                 style = LocalTextStyle.current.copy(shadow = heroTextShadow)
             )
 
@@ -229,9 +231,10 @@ fun AlarmRingingScreen(
             Text(
                 text = String.format(Locale.getDefault(), "%02d:%02d", hour, minute),
                 fontSize = 84.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = TextPrimary,
-                letterSpacing = (-2).sp,
+                fontFamily = themePack.typography.displayFontFamily,
+                fontWeight = themePack.typography.clockWeightActive,
+                color = palette.textPrimary,
+                letterSpacing = (themePack.typography.clockLetterSpacingSp * 2f).sp,
                 style = LocalTextStyle.current.copy(
                     fontFeatureSettings = "tnum",
                     shadow = heroTextShadow
@@ -246,13 +249,20 @@ fun AlarmRingingScreen(
                     text = displayTitle,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Medium,
-                    color = TextPrimary,
+                    color = palette.textPrimary,
                     textAlign = TextAlign.Center,
                     style = LocalTextStyle.current.copy(shadow = heroTextShadow)
                 )
             }
 
-            Spacer(modifier = Modifier.weight(1f))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentAlignment = Alignment.Center,
+            ) {
+                RingingMediaPlayer(ringingSpec = themePack.ringing)
+            }
 
             // Accessible tap controls (paired with vertical swipe gesture)
             Column(
@@ -266,16 +276,17 @@ fun AlarmRingingScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(60.dp),
-                        shape = RoundedCornerShape(NexCornerRadius.card),
-                        border = BorderStroke(1.dp, DarkBorder),
+                        shape = RoundedCornerShape(themePack.cardAndSwitch.card.cornerRadiusDp.dp),
+                        border = BorderStroke(1.dp, palette.border),
                         colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = DarkCard.copy(alpha = 0.94f),
-                            contentColor = TextPrimary
+                            containerColor = palette.card.copy(alpha = 0.94f),
+                            contentColor = palette.textPrimary
                         )
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Snooze,
+                        ThemeAssetIcon(
+                            asset = themePack.icons.snooze,
                             contentDescription = null,
+                            tint = palette.textPrimary,
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(10.dp))
@@ -292,10 +303,10 @@ fun AlarmRingingScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(60.dp),
-                    shape = RoundedCornerShape(NexCornerRadius.card),
+                    shape = RoundedCornerShape(themePack.cardAndSwitch.card.cornerRadiusDp.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = PrimaryBlue,
-                        contentColor = TextOnPrimary
+                        containerColor = palette.primary,
+                        contentColor = palette.onPrimary
                     )
                 ) {
                     Text(
@@ -309,7 +320,7 @@ fun AlarmRingingScreen(
                     TextButton(onClick = onSave) {
                         Text(
                             text = S.dismissAndKeep,
-                            color = TextSecondary,
+                            color = palette.textSecondary,
                             fontSize = 14.sp
                         )
                     }

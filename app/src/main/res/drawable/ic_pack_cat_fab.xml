@@ -1,0 +1,17 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="28dp"
+    android:height="28dp"
+    android:viewportWidth="28"
+    android:viewportHeight="28">
+    <!-- Four toe beans -->
+    <path android:fillColor="#FFF6EE" android:pathData="M6.4,11.2 m-2.3,0 a2.3,2.8 0 1,0 4.6,0 a2.3,2.8 0 1,0 -4.6,0"/>
+    <path android:fillColor="#FFF6EE" android:pathData="M11.4,7.4 m-2.4,0 a2.4,2.9 0 1,0 4.8,0 a2.4,2.9 0 1,0 -4.8,0"/>
+    <path android:fillColor="#FFF6EE" android:pathData="M16.6,7.4 m-2.4,0 a2.4,2.9 0 1,0 4.8,0 a2.4,2.9 0 1,0 -4.8,0"/>
+    <path android:fillColor="#FFF6EE" android:pathData="M21.6,11.2 m-2.3,0 a2.3,2.8 0 1,0 4.6,0 a2.3,2.8 0 1,0 -4.6,0"/>
+    <!-- Main soft palm pad -->
+    <path android:fillColor="#FFF6EE"
+        android:pathData="M14,11.6 C17.5,11.6 20.6,14.5 20.6,18.0 C20.6,20.8 18.4,22.4 16.2,22.2 C15.1,22.1 14.5,21.5 14,21.5 C13.5,21.5 12.9,22.1 11.8,22.2 C9.6,22.4 7.4,20.8 7.4,18.0 C7.4,14.5 10.5,11.6 14,11.6 Z"/>
+    <!-- Inner rosy '+' sign -->
+    <path android:strokeColor="#A63A50" android:strokeWidth="2.3" android:strokeLineCap="round"
+        android:pathData="M14,14.2 L14,19.4 M11.4,16.8 L16.6,16.8"/>
+</vector>

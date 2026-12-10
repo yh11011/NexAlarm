@@ -12,11 +12,11 @@ Use the Gradle wrapper from the repository root on Windows:
 .\gradlew.bat :app:assembleDebug                 # build the debug APK
 .\gradlew.bat :app:lintDebug                     # run Android lint
 .\gradlew.bat :app:testDebugUnitTest             # run JVM unit tests
-.\gradlew.bat :app:installDebug                  # install on a connected device
-.\gradlew.bat :app:connectedDebugAndroidTest     # run instrumented tests
+.\gradlew.bat :app:installDebug                  # in-place update ONLY (preserves user data)
+.\gradlew.bat :app:connectedDebugAndroidTest     # EMULATOR / DEDICATED EMPTY TEST DEVICE ONLY — never run on user's phone!
 ```
 
-CI uses JDK 17 and runs lint, unit tests, and a debug build. Run the narrowest relevant command while iterating, then run the first three before review. `connectedDebugAndroidTest` needs an emulator or USB-debuggable device; see `TESTING.md` for the alarm reliability matrix.
+CI uses JDK 17 and runs lint, unit tests, and a debug build. Run the narrowest relevant command while iterating, then run the first three before review. `connectedDebugAndroidTest` must only be run on an Android Emulator or a dedicated empty test device—never on a user's personal phone; see `TESTING.md` for the alarm reliability matrix.
 
 ## Coding Style & Naming Conventions
 
@@ -24,7 +24,16 @@ Follow existing Kotlin and Compose patterns: four-space indentation, trailing co
 
 ## Testing Guidelines
 
-Add focused JUnit tests for scheduler, policy, repository, or UI-state behavior in `app/src/test`; use names like `returnsNextWeekdayForPastOneTimeAlarm`. Put database, UI automation, and real alarm behavior tests in `app/src/androidTest`. Run them on a device when changing alarms, permissions, boot handling, widgets, or notifications. No coverage threshold is configured; add regression coverage for each behavior change.
+Add focused JUnit tests for scheduler, policy, repository, or UI-state behavior in `app/src/test`; use names like `returnsNextWeekdayForPastOneTimeAlarm`. Put database, UI automation, and real alarm behavior tests in `app/src/androidTest`. Run `androidTest` on an Android Emulator (`emulator-*`) by default, or only on a dedicated empty test device explicitly confirmed by the user—never run instrumented test tasks against a user's personal phone. No coverage threshold is configured; add regression coverage for each behavior change.
+
+## Device & User Data Protection (Mandatory / 實機測試強制規範)
+
+When working with a connected physical phone, **ONLY non-destructive in-place updates are permitted**—existing user data on the phone is strictly off-limits:
+
+- **Update-Only Deployment**: Only run in-place APK upgrades (`.\gradlew.bat :app:installDebug` or `adb install -r`). Never uninstall or reinstall from scratch.
+- **Zero User-Data Modification**: Strictly forbid `adb uninstall`, `adb shell pm clear`, wiping/editing Room databases (`nexalarm.db`), overwriting `shared_prefs` (especially `nexalarm_auth_secure.xml` or user preferences), or adding, modifying, or deleting the user's existing alarms and schedule groups.
+- **No `connectedDebugAndroidTest` on Personal Phones**: Never run `:app:connectedDebugAndroidTest` (or destructive `scripts/test/*` scripts) against a user's physical phone unless the user explicitly confirms it is a dedicated empty test device. AGP/UTP teardown can uninstall `com.nexalarm.app` and wipe all local user data, and reliability tests mutate live alarms and system settings.
+- **Keep AGP Teardown Safeguard**: Retain `android.injected.androidTest.leaveApksInstalledAfterRun=true` in `gradle.properties` so UTP teardown never uninstalls the app APK.
 
 ## Commit & Pull Request Guidelines
 

@@ -1,9 +1,9 @@
 package com.nexalarm.app.ui.screens
 
 import android.widget.Toast
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,7 +23,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -33,29 +32,45 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nexalarm.app.data.model.AlarmEntity
 import com.nexalarm.app.data.model.FolderEntity
 import com.nexalarm.app.ui.components.AlarmReliabilityCard
+import com.nexalarm.app.ui.components.NexMetricCard
 import com.nexalarm.app.ui.components.NexTopBar
 import com.nexalarm.app.ui.components.rememberNotificationPermissionAction
+import com.nexalarm.app.ui.components.settings.NexThemeGallerySheet
 import com.nexalarm.app.ui.theme.*
 import com.nexalarm.app.util.AlarmReliabilityChecker
 import com.nexalarm.app.util.AlarmScheduler
+import com.nexalarm.app.util.AppSettingsProvider
 import com.nexalarm.app.util.ScheduleGroupPlanner
 import com.nexalarm.app.util.TestAlarmScheduler
+import java.util.Calendar
 import java.util.Locale
 
 @Composable
 fun HomeScreen(
     alarms: List<AlarmEntity>,
     groups: List<FolderEntity>,
-    onGoToAlarms: () -> Unit
+    onGoToAlarms: () -> Unit,
+    onGoToGroups: () -> Unit = {}
 ) {
     val openMenu = LocalMenuAction.current
     val context = LocalContext.current
-    val scheduler = AlarmScheduler(context)
+    val scheduler = remember(context) { AlarmScheduler(context) }
+    var showThemeGallery by remember { mutableStateOf(false) }
+    val currentTheme = AppSettingsProvider.currentThemeMutableState.value.toSupportedTheme()
 
     val enabledAlarms = ScheduleGroupPlanner.activeAlarms(alarms, groups)
         .filter { scheduler.getNextTriggerTime(it) > System.currentTimeMillis() }
     val nextAlarm = enabledAlarms.minByOrNull { scheduler.getNextTriggerTime(it) }
     val timeUntil = nextAlarm?.let { scheduler.getTimeUntilText(it, isAppEnglish) } ?: ""
+    val activeUserGroups = remember(groups) { groups.count { !it.isSystem && it.isEnabled } }
+    val nowCalendar = remember { Calendar.getInstance() }
+    val greeting = S.circadianGreeting(nowCalendar.get(Calendar.HOUR_OF_DAY))
+    val dateLine = S.ringingDate(
+        nowCalendar.get(Calendar.MONTH) + 1,
+        nowCalendar.get(Calendar.DAY_OF_MONTH),
+        nowCalendar.get(Calendar.DAY_OF_WEEK),
+    )
+
     val lifecycleOwner = LocalLifecycleOwner.current
     var reliabilityState by remember { mutableStateOf(AlarmReliabilityChecker.evaluate(context)) }
     DisposableEffect(lifecycleOwner) {
@@ -72,19 +87,50 @@ fun HomeScreen(
         Toast.makeText(context, S.testAlarmScheduled, Toast.LENGTH_LONG).show()
     }
     val tabularStyle = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
-    val visualSpec = CurrentThemeVisualSpec
+    val themePack = LocalThemePack.current
+    val bgSpec = themePack.background
 
     Column(modifier = Modifier.fillMaxSize()) {
-        NexTopBar(title = S.home, onMenuClick = openMenu)
+        NexTopBar(
+            title = S.home,
+            onMenuClick = openMenu,
+            trailing = {
+                IconButton(onClick = { showThemeGallery = true }) {
+                    ThemeAssetIcon(
+                        asset = themePack.icons.themePalette,
+                        contentDescription = S.quickThemeSwitch,
+                        tint = PrimaryBlue,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+        )
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+                .padding(horizontal = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            val heroRes = visualSpec.heroRes
+            Column(
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = greeting,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextPrimary
+                )
+                Text(
+                    text = dateLine,
+                    fontSize = 13.sp,
+                    color = TextSecondary
+                )
+            }
+
+            val heroSource = bgSpec.heroImage
             val heroContent: @Composable () -> Unit = {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
@@ -111,11 +157,12 @@ fun HomeScreen(
                     if (nextAlarm != null) {
                         Text(
                             text = String.format(Locale.getDefault(), "%02d:%02d", nextAlarm.hour, nextAlarm.minute),
-                            fontSize = 60.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 58.sp,
+                            fontFamily = themePack.typography.displayFontFamily,
+                            fontWeight = themePack.typography.clockWeightActive,
                             color = TextPrimary,
-                            letterSpacing = (-1.5).sp,
-                            lineHeight = 64.sp,
+                            letterSpacing = (themePack.typography.clockLetterSpacingSp * 1.5f).sp,
+                            lineHeight = 62.sp,
                             style = tabularStyle
                         )
                         if (nextAlarm.title.isNotBlank()) {
@@ -137,10 +184,10 @@ fun HomeScreen(
                     } else {
                         Text(
                             text = S.homeNoActiveAlarm,
-                            fontSize = 26.sp,
+                            fontSize = 24.sp,
                             fontWeight = FontWeight.Medium,
                             color = TextSecondary,
-                            lineHeight = 34.sp
+                            lineHeight = 32.sp
                         )
                     }
 
@@ -170,18 +217,46 @@ fun HomeScreen(
                 }
             }
 
-            if (heroRes != null) {
+            if (bgSpec.isLiving) {
+                val shape = RoundedCornerShape(NexCornerRadius.panel)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(shape)
+                        .border(1.dp, DarkBorder.copy(alpha = 0.72f), shape)
+                ) {
+                    LivingAmbientBackdrop(
+                        scene = bgSpec.livingScene,
+                        colors = themePack.colors,
+                        slot = NexBackgroundSlot.HOME_HERO,
+                        modifier = Modifier.matchParentSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(
+                                Brush.horizontalGradient(
+                                    0.0f to DarkCard.copy(alpha = 0.84f),
+                                    0.65f to DarkCard.copy(alpha = 0.64f),
+                                    1.0f to DarkCard.copy(alpha = 0.24f),
+                                )
+                            )
+                    )
+                    Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp)) {
+                        heroContent()
+                    }
+                }
+            } else if (heroSource != null) {
                 // Dedicated non-occluded Hero Showcase card displaying the theme's centerpiece artwork
                 val shape = RoundedCornerShape(NexCornerRadius.panel)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 6.dp)
                         .clip(shape)
                         .border(1.dp, DarkBorder.copy(alpha = 0.72f), shape)
                 ) {
-                    Image(
-                        painter = painterResource(id = heroRes),
+                    ThemeAssetImage(
+                        source = heroSource,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         alignment = Alignment.Center,
@@ -203,13 +278,39 @@ fun HomeScreen(
                     }
                 }
             } else {
-                // Classic solid mode: clean editorial hero directly on canvas
-                Box(modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)) {
+                // Classic solid mode: structured high-legibility hero card
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .nexGlassSurface(NexCornerRadius.panel, elevated = true)
+                        .padding(horizontal = 20.dp, vertical = 20.dp)
+                ) {
                     heroContent()
                 }
             }
 
-            HorizontalDivider(color = DarkBorder.copy(alpha = 0.5f), thickness = 0.75.dp)
+            // Balanced 2-column quick overview metrics
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                NexMetricCard(
+                    value = enabledAlarms.size.toString(),
+                    label = S.homeActiveAlarmsLabel,
+                    elevated = enabledAlarms.isNotEmpty(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(onClick = onGoToAlarms)
+                )
+                NexMetricCard(
+                    value = activeUserGroups.toString(),
+                    label = S.homeActiveGroupsLabel,
+                    elevated = activeUserGroups > 0,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(onClick = onGoToGroups)
+                )
+            }
 
             AlarmReliabilityCard(
                 state = reliabilityState,
@@ -219,5 +320,13 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.height(88.dp))
         }
+    }
+
+    if (showThemeGallery) {
+        NexThemeGallerySheet(
+            currentTheme = currentTheme,
+            onSelectTheme = { AppSettingsProvider.setTheme(it) },
+            onDismiss = { showThemeGallery = false }
+        )
     }
 }

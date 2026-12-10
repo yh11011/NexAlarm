@@ -1,7 +1,12 @@
 package com.nexalarm.app.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -14,25 +19,24 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.nexalarm.app.ui.theme.AccentDim
-import com.nexalarm.app.ui.theme.CurrentThemeVisualSpec
-import com.nexalarm.app.ui.theme.DarkBorder
-import com.nexalarm.app.ui.theme.DarkSurface
-import com.nexalarm.app.ui.theme.PrimaryBlue
+import com.nexalarm.app.ui.theme.LocalThemePack
 import com.nexalarm.app.ui.theme.S
-import com.nexalarm.app.ui.theme.TextSecondary
+import com.nexalarm.app.ui.theme.ThemeAssetIcon
 
 enum class BottomTab(
     val selectedIcon: ImageVector,
@@ -46,8 +50,9 @@ enum class BottomTab(
 }
 
 /**
- * Industry-standard Material 3 bottom navigation bar with active tonal pill indicator,
- * distinct filled/outlined iconography, and proper gesture navigation bar inset handling.
+ * Material 3 / LINE-skin-aware bottom navigation bar with animated tonal pill indicator,
+ * custom ThemePack nav icons (preserving multi-tone colors when selected), subtle haptics,
+ * and proper gesture bar inset handling.
  */
 @Composable
 fun PagerBottomBar(
@@ -57,51 +62,86 @@ fun PagerBottomBar(
     onTabClick: (Int) -> Unit
 ) {
     val onTabs = currentRoute == "tabs"
-    val barAlpha = CurrentThemeVisualSpec.bottomBarAlpha
+    val themePack = LocalThemePack.current
+    val palette = themePack.colors
+    val iconPack = themePack.icons
+    val barAlpha = themePack.background.bottomBarAlpha
+    val haptic = LocalHapticFeedback.current
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(DarkSurface.copy(alpha = barAlpha))
+            .background(palette.surface.copy(alpha = barAlpha))
             .navigationBarsPadding()
     ) {
-        HorizontalDivider(color = DarkBorder.copy(alpha = 0.5f), thickness = 0.75.dp)
+        HorizontalDivider(color = palette.border.copy(alpha = 0.5f), thickness = 0.75.dp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(64.dp)
+                .height(66.dp)
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             tabs.forEachIndexed { index, tab ->
                 val selected = onTabs && pagerState.currentPage == index
+                val pillWidth by animateDpAsState(
+                    targetValue = if (selected) 58.dp else 32.dp,
+                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 500f),
+                    label = "tabPillWidth"
+                )
+                val pillColor by animateColorAsState(
+                    targetValue = if (selected) palette.primary.copy(alpha = 0.15f) else Color.Transparent,
+                    animationSpec = tween(180),
+                    label = "tabPillColor"
+                )
+                val contentTint by animateColorAsState(
+                    targetValue = if (selected) palette.primary else palette.textSecondary,
+                    animationSpec = tween(180),
+                    label = "tabContentTint"
+                )
                 val label = when (tab) {
                     BottomTab.ALARM -> S.alarm
                     BottomTab.FOLDERS -> S.folders
                     BottomTab.STOPWATCH -> S.stopwatch
                     BottomTab.TIMER -> S.timer
                 }
+                val tabIcons = when (tab) {
+                    BottomTab.ALARM -> iconPack.navAlarm
+                    BottomTab.FOLDERS -> iconPack.navFolders
+                    BottomTab.STOPWATCH -> iconPack.navStopwatch
+                    BottomTab.TIMER -> iconPack.navTimer
+                }
+                val iconAsset = if (selected) tabIcons.selected else tabIcons.unselected
+
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clickable { onTabClick(index) },
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            if (!selected) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            onTabClick(index)
+                        },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
                     Box(
                         modifier = Modifier
-                            .width(56.dp)
+                            .width(pillWidth)
                             .height(30.dp)
                             .clip(CircleShape)
-                            .background(if (selected) AccentDim else Color.Transparent),
+                            .background(pillColor),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                        ThemeAssetIcon(
+                            asset = iconAsset,
                             contentDescription = label,
-                            modifier = Modifier.size(22.dp),
-                            tint = if (selected) PrimaryBlue else TextSecondary
+                            modifier = Modifier.size(23.dp),
+                            tint = contentTint,
                         )
                     }
                     Spacer(modifier = Modifier.height(3.dp))
@@ -109,7 +149,7 @@ fun PagerBottomBar(
                         text = label,
                         fontSize = 11.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (selected) PrimaryBlue else TextSecondary,
+                        color = contentTint,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

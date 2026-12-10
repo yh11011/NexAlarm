@@ -28,6 +28,7 @@ data class ThemeColors(
 /** Distinct visual medium / art genre for each curated theme. */
 enum class ThemeArtStyle(val labelZh: String, val labelEn: String) {
     CLASSIC("純色", "Solid"),
+    LIVING("動態", "Living"),
     GUOFENG("古風", "Guofeng"),
     REALISTIC("寫實", "Realistic"),
     HAND_DRAWN("手繪", "Hand-Drawn"),
@@ -35,17 +36,31 @@ enum class ThemeArtStyle(val labelZh: String, val labelEn: String) {
     STORYBOOK("繪本", "Storybook"),
     TECH("科技", "Sci-Fi Tech"),
     CYBERPUNK("賽博", "Cyberpunk"),
+    THEME_PACK("造型包", "Skin Pack"),
+}
+
+/** Procedural animated atmosphere rendered smoothly via Compose Canvas for Living Themes. */
+enum class LivingSceneType {
+    NONE,
+    DAWN_HORIZON,
+    MATCHA_BREEZE,
+    SUNLIT_WASHI,
+    FIREFLY_WOODS,
+    TIDAL_MOON,
+    COZY_HEARTH,
 }
 
 /**
- * Multi-asset visual specification for LINE-style themed layouts.
+ * Multi-asset visual specification for LINE-style themed layouts and Living Ambient themes.
  * - [backgroundRes]: zero-occlusion ambient/edge-framed canvas for lists, timers, and settings.
  * - [heroRes]: distinct centerpiece scene for Home showcase card, Drawer banner, and Ringing screen.
+ * - [livingScene]: procedural breathing ambient scene for Living Themes.
  */
 data class ThemeVisualSpec(
     @param:DrawableRes val backgroundRes: Int? = null,
     @param:DrawableRes val heroRes: Int? = null,
     val artStyle: ThemeArtStyle = ThemeArtStyle.CLASSIC,
+    val livingScene: LivingSceneType = LivingSceneType.NONE,
     val topScrimAlpha: Float = 0f,
     val midScrimAlpha: Float = 0f,
     val bottomScrimAlpha: Float = 0f,
@@ -55,8 +70,12 @@ data class ThemeVisualSpec(
     val bottomBarAlpha: Float = 1f,
     val taglineZh: String = "",
     val taglineEn: String = "",
+    val comfortBadgeZh: String = "",
+    val comfortBadgeEn: String = "",
 ) {
     val hasIllustration: Boolean get() = backgroundRes != null
+    val isLiving: Boolean get() = livingScene != LivingSceneType.NONE
+    val hasAtmosphericBackdrop: Boolean get() = hasIllustration || isLiving
 }
 
 enum class AppTheme(val id: String, val displayNameZh: String, val displayNameEn: String) {
@@ -81,12 +100,42 @@ enum class AppTheme(val id: String, val displayNameZh: String, val displayNameEn
     ILLUST_CYBER_NEON      ("illust_cyber_neon", "雨夜賽博都", "Neon Rain Bokeh"),
     ILLUST_GUOFENG_NIGHT   ("illust_guofeng_night", "盛唐描金夜", "Tang Gold Night"),
     ILLUST_REAL_AURORA     ("illust_real_aurora", "極光冰島夜", "Arctic Aurora"),
-    ILLUST_HAND_CHARCOAL   ("illust_hand_charcoal", "炭筆星野手札", "Charcoal Starlight");
+    ILLUST_HAND_CHARCOAL   ("illust_hand_charcoal", "炭筆星野手札", "Charcoal Starlight"),
+
+    // ── 6 Procedural Living Ambient Themes (3 Daylight Eye-Comfort + 3 Night Sleep-Comfort) ──
+    LIVING_DAWN_HORIZON    ("living_dawn_horizon", "破曉雲海", "Dawn Horizon"),
+    LIVING_MATCHA_BREEZE   ("living_matcha_breeze", "微風茶園", "Matcha Breeze"),
+    LIVING_SUNLIT_WASHI    ("living_sunlit_washi", "暖陽和紙", "Sunlit Washi"),
+    LIVING_FIREFLY_WOODS   ("living_firefly_woods", "螢火靜林", "Firefly Woods"),
+    LIVING_TIDAL_MOON      ("living_tidal_moon", "潮汐月夜", "Tidal Moonlight"),
+    LIVING_COZY_HEARTH     ("living_cozy_hearth", "微醺壁爐", "Cozy Hearth"),
+
+    // ── 3 Flagship LINE-Style Full Theme Packs (Background + Icons + Card/Switch + Lottie + Font) ──
+    PACK_CAT_PAW           ("pack_cat_paw", "橘貓肉球日記", "Mochi Cat Diary"),
+    PACK_SHIBA_DOG         ("pack_shiba_dog", "柴犬暖陽散步", "Sunny Shiba Walk"),
+    PACK_ARCH_PHOTO        ("pack_arch_photo", "光影建築紀實", "Architectural Monograph");
 
     val isIllustrated: Boolean get() = this in illustratedThemes
+    val isLivingTheme: Boolean get() = this in livingThemes
+    val isFullSkinPack: Boolean get() = this in themePackThemes
 
     companion object {
         val classicThemes = listOf(FOCUS_BLUE, MINIMALIST)
+
+        val themePackThemes = listOf(
+            PACK_CAT_PAW,
+            PACK_SHIBA_DOG,
+            PACK_ARCH_PHOTO,
+        )
+
+        val livingThemes = listOf(
+            LIVING_DAWN_HORIZON,
+            LIVING_MATCHA_BREEZE,
+            LIVING_SUNLIT_WASHI,
+            LIVING_FIREFLY_WOODS,
+            LIVING_TIDAL_MOON,
+            LIVING_COZY_HEARTH,
+        )
 
         val illustratedThemes = listOf(
             ILLUST_GUOFENG_INK,
@@ -101,7 +150,7 @@ enum class AppTheme(val id: String, val displayNameZh: String, val displayNameEn
             ILLUST_HAND_CHARCOAL,
         )
 
-        val selectableThemes = classicThemes + illustratedThemes
+        val selectableThemes = classicThemes + themePackThemes + livingThemes + illustratedThemes
 
         fun fromId(id: String): AppTheme = entries.firstOrNull { it.id == id } ?: when (id) {
             "illust_shiba_morning" -> ILLUST_SAKURA_CAT
@@ -131,7 +180,16 @@ fun AppTheme.toSupportedTheme(): AppTheme = when (this) {
     AppTheme.ILLUST_CYBER_NEON,
     AppTheme.ILLUST_GUOFENG_NIGHT,
     AppTheme.ILLUST_REAL_AURORA,
-    AppTheme.ILLUST_HAND_CHARCOAL -> this
+    AppTheme.ILLUST_HAND_CHARCOAL,
+    AppTheme.LIVING_DAWN_HORIZON,
+    AppTheme.LIVING_MATCHA_BREEZE,
+    AppTheme.LIVING_SUNLIT_WASHI,
+    AppTheme.LIVING_FIREFLY_WOODS,
+    AppTheme.LIVING_TIDAL_MOON,
+    AppTheme.LIVING_COZY_HEARTH,
+    AppTheme.PACK_CAT_PAW,
+    AppTheme.PACK_SHIBA_DOG,
+    AppTheme.PACK_ARCH_PHOTO -> this
     AppTheme.MORNING_GLOW,
     AppTheme.FOREST_MIST,
     AppTheme.GLASSMORPHISM,
@@ -348,6 +406,163 @@ val handCharcoalColors = ThemeColors(
     isDark = true,
 )
 
+// ── 6 Procedural Living Ambient Palettes (WCAG AAA/AA Verified) ──
+
+val livingDawnHorizonColors = ThemeColors(
+    background = Color(0xFFEDF4FA),
+    surface = Color(0xFFF6FAFD),
+    card = Color(0xFFFFFFFF),
+    border = Color(0xFF9FB8CE),
+    primary = Color(0xFF155E95),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryVariant = Color(0xFF0E4875),
+    secondary = Color(0xFFC26A1B),
+    textPrimary = Color(0xFF102538),
+    textSecondary = Color(0xFF3B556D),
+    textTertiary = Color(0xFF536B82),
+    danger = Color(0xFFB42318),
+    toggleOff = Color(0xFFD2E0EC),
+    isDark = false,
+)
+
+val livingMatchaBreezeColors = ThemeColors(
+    background = Color(0xFFEEF4EE),
+    surface = Color(0xFFF7FAF6),
+    card = Color(0xFFFFFFFF),
+    border = Color(0xFFA3B8A5),
+    primary = Color(0xFF1F6846),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryVariant = Color(0xFF164F34),
+    secondary = Color(0xFF4F7A61),
+    textPrimary = Color(0xFF14261C),
+    textSecondary = Color(0xFF3E5647),
+    textTertiary = Color(0xFF536B5C),
+    danger = Color(0xFFB42318),
+    toggleOff = Color(0xFFD2DFD3),
+    isDark = false,
+)
+
+val livingSunlitWashiColors = ThemeColors(
+    background = Color(0xFFF6F0E6),
+    surface = Color(0xFFFCF9F3),
+    card = Color(0xFFFFFFFF),
+    border = Color(0xFFBEB19E),
+    primary = Color(0xFF963E24),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryVariant = Color(0xFF752E19),
+    secondary = Color(0xFF8A6236),
+    textPrimary = Color(0xFF221A14),
+    textSecondary = Color(0xFF56483C),
+    textTertiary = Color(0xFF685A4D),
+    danger = Color(0xFFB42318),
+    toggleOff = Color(0xFFDDD4C5),
+    isDark = false,
+)
+
+val livingFireflyWoodsColors = ThemeColors(
+    background = Color(0xFF0C1714),
+    surface = Color(0xFF132420),
+    card = Color(0xFF1A302B),
+    border = Color(0xFF355C52),
+    primary = Color(0xFF5EEAD4),
+    onPrimary = Color(0xFF06201B),
+    primaryVariant = Color(0xFF99F6E4),
+    secondary = Color(0xFFFCD34D),
+    textPrimary = Color(0xFFECF8F4),
+    textSecondary = Color(0xFFA9C9BF),
+    textTertiary = Color(0xFF8EB3A7),
+    danger = Color(0xFFFB7185),
+    toggleOff = Color(0xFF233F39),
+    isDark = true,
+)
+
+val livingTidalMoonColors = ThemeColors(
+    background = Color(0xFF0B1526),
+    surface = Color(0xFF122138),
+    card = Color(0xFF192D4A),
+    border = Color(0xFF37567D),
+    primary = Color(0xFF7DD3FC),
+    onPrimary = Color(0xFF071929),
+    primaryVariant = Color(0xFFBAE6FD),
+    secondary = Color(0xFFA5B4FC),
+    textPrimary = Color(0xFFEEF6FF),
+    textSecondary = Color(0xFFB0C7E2),
+    textTertiary = Color(0xFF95B0CF),
+    danger = Color(0xFFFB7185),
+    toggleOff = Color(0xFF243B5E),
+    isDark = true,
+)
+
+val livingCozyHearthColors = ThemeColors(
+    background = Color(0xFF16110F),
+    surface = Color(0xFF221A17),
+    card = Color(0xFF2D231F),
+    border = Color(0xFF5C4940),
+    primary = Color(0xFFFBBF24),
+    onPrimary = Color(0xFF211404),
+    primaryVariant = Color(0xFFFDE68A),
+    secondary = Color(0xFFFDBA74),
+    textPrimary = Color(0xFFFCF3EC),
+    textSecondary = Color(0xFFD2C0B2),
+    textTertiary = Color(0xFFB8A496),
+    danger = Color(0xFFFB7185),
+    toggleOff = Color(0xFF3E302A),
+    isDark = true,
+)
+
+// ── 3 Flagship Full Theme Pack Palettes (WCAG AAA/AA Verified) ──
+
+val catPawPackColors = ThemeColors(
+    background = Color(0xFFFCF3EC),
+    surface = Color(0xFFFFF9F5),
+    card = Color(0xFFFFFFFF),
+    border = Color(0xFFC7B0A3),
+    primary = Color(0xFFA63A50),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryVariant = Color(0xFF822B3D),
+    secondary = Color(0xFF9E5A3C),
+    textPrimary = Color(0xFF261712),
+    textSecondary = Color(0xFF5C443B),
+    textTertiary = Color(0xFF6E554B),
+    danger = Color(0xFFB42318),
+    toggleOff = Color(0xFFE6D5CA),
+    isDark = false,
+)
+
+val shibaDogPackColors = ThemeColors(
+    background = Color(0xFFFAF3E3),
+    surface = Color(0xFFFEFBF3),
+    card = Color(0xFFFFFFFF),
+    border = Color(0xFFC2B295),
+    primary = Color(0xFF9E4718),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryVariant = Color(0xFF7D3610),
+    secondary = Color(0xFF4A6B4E),
+    textPrimary = Color(0xFF241A0E),
+    textSecondary = Color(0xFF594834),
+    textTertiary = Color(0xFF6B5943),
+    danger = Color(0xFFB42318),
+    toggleOff = Color(0xFFE4D8C3),
+    isDark = false,
+)
+
+val archPhotoPackColors = ThemeColors(
+    background = Color(0xFF141619),
+    surface = Color(0xFF1D2024),
+    card = Color(0xFF262A30),
+    border = Color(0xFF4D545E),
+    primary = Color(0xFFE5B869),
+    onPrimary = Color(0xFF181308),
+    primaryVariant = Color(0xFFF3D292),
+    secondary = Color(0xFFB8C0CC),
+    textPrimary = Color(0xFFF4F1EA),
+    textSecondary = Color(0xFFC4C0B7),
+    textTertiary = Color(0xFFA6A298),
+    danger = Color(0xFFFB7185),
+    toggleOff = Color(0xFF343A42),
+    isDark = true,
+)
+
 private val solidVisualSpec = ThemeVisualSpec()
 
 private fun lightThemeSpec(
@@ -396,6 +611,30 @@ private fun darkThemeSpec(
     taglineEn = taglineEn,
 )
 
+private fun livingThemeSpec(
+    scene: LivingSceneType,
+    taglineZh: String,
+    taglineEn: String,
+    comfortBadgeZh: String,
+    comfortBadgeEn: String,
+    topScrim: Float = 0.26f,
+    midScrim: Float = 0.16f,
+) = ThemeVisualSpec(
+    artStyle = ThemeArtStyle.LIVING,
+    livingScene = scene,
+    topScrimAlpha = topScrim,
+    midScrimAlpha = midScrim,
+    bottomScrimAlpha = 0.10f,
+    ringingScrimAlpha = 0.46f,
+    cardAlpha = 0.90f,
+    surfaceAlpha = 0.86f,
+    bottomBarAlpha = 0.92f,
+    taglineZh = taglineZh,
+    taglineEn = taglineEn,
+    comfortBadgeZh = comfortBadgeZh,
+    comfortBadgeEn = comfortBadgeEn,
+)
+
 /** Gets the canonical palette for a selectable theme or retained legacy ID. */
 fun AppTheme.colors(): ThemeColors = when (toSupportedTheme()) {
     AppTheme.FOCUS_BLUE -> focusBlueColors
@@ -410,6 +649,15 @@ fun AppTheme.colors(): ThemeColors = when (toSupportedTheme()) {
     AppTheme.ILLUST_GUOFENG_NIGHT -> guofengNightColors
     AppTheme.ILLUST_REAL_AURORA -> realAuroraColors
     AppTheme.ILLUST_HAND_CHARCOAL -> handCharcoalColors
+    AppTheme.LIVING_DAWN_HORIZON -> livingDawnHorizonColors
+    AppTheme.LIVING_MATCHA_BREEZE -> livingMatchaBreezeColors
+    AppTheme.LIVING_SUNLIT_WASHI -> livingSunlitWashiColors
+    AppTheme.LIVING_FIREFLY_WOODS -> livingFireflyWoodsColors
+    AppTheme.LIVING_TIDAL_MOON -> livingTidalMoonColors
+    AppTheme.LIVING_COZY_HEARTH -> livingCozyHearthColors
+    AppTheme.PACK_CAT_PAW -> catPawPackColors
+    AppTheme.PACK_SHIBA_DOG -> shibaDogPackColors
+    AppTheme.PACK_ARCH_PHOTO -> archPhotoPackColors
     else -> error("Unsupported canonical theme")
 }
 
@@ -504,6 +752,87 @@ fun AppTheme.visualSpec(): ThemeVisualSpec = when (toSupportedTheme()) {
         "Charcoal art paper & pastel constellations",
         topScrim = 0.30f,
         midScrim = 0.18f,
+    )
+    AppTheme.LIVING_DAWN_HORIZON -> livingThemeSpec(
+        scene = LivingSceneType.DAWN_HORIZON,
+        taglineZh = "柔霧雲海緩緩流動，迎接清爽晨光",
+        taglineEn = "Drifting pastel clouds & gentle morning glow",
+        comfortBadgeZh = "清晨甦醒",
+        comfortBadgeEn = "Fresh Dawn",
+        topScrim = 0.24f,
+        midScrim = 0.14f,
+    )
+    AppTheme.LIVING_MATCHA_BREEZE -> livingThemeSpec(
+        scene = LivingSceneType.MATCHA_BREEZE,
+        taglineZh = "青瓷茶紙映照柔和林間光斑，久看舒緩不疲勞",
+        taglineEn = "Restful celadon wash with soft leaf-dappled light",
+        comfortBadgeZh = "護眼茶韻",
+        comfortBadgeEn = "Eye Rest",
+        topScrim = 0.24f,
+        midScrim = 0.14f,
+    )
+    AppTheme.LIVING_SUNLIT_WASHI -> livingThemeSpec(
+        scene = LivingSceneType.SUNLIT_WASHI,
+        taglineZh = "溫潤和紙質感搭配緩緩呼吸的暖陽窗影",
+        taglineEn = "Warm kozo paper texture & breathing window sunbeams",
+        comfortBadgeZh = "溫潤低眩",
+        comfortBadgeEn = "Warm Paper",
+        topScrim = 0.26f,
+        midScrim = 0.15f,
+    )
+    AppTheme.LIVING_FIREFLY_WOODS -> livingThemeSpec(
+        scene = LivingSceneType.FIREFLY_WOODS,
+        taglineZh = "靜謐松林夜色中微微浮動著暖金與薄荷螢火",
+        taglineEn = "Deep pine twilight with softly pulsing fireflies",
+        comfortBadgeZh = "靜心微光",
+        comfortBadgeEn = "Calm Glow",
+        topScrim = 0.28f,
+        midScrim = 0.16f,
+    )
+    AppTheme.LIVING_TIDAL_MOON -> livingThemeSpec(
+        scene = LivingSceneType.TIDAL_MOON,
+        taglineZh = "月光映照三層緩慢呼吸的夜海潮汐波紋",
+        taglineEn = "Moonlit midnight swells breathing in quiet rhythm",
+        comfortBadgeZh = "舒緩潮汐",
+        comfortBadgeEn = "Tidal Calm",
+        topScrim = 0.28f,
+        midScrim = 0.16f,
+    )
+    AppTheme.LIVING_COZY_HEARTH -> livingThemeSpec(
+        scene = LivingSceneType.COZY_HEARTH,
+        taglineZh = "低藍光暖棕夜色與柔和壁爐微火，睡前設定不刺眼",
+        taglineEn = "Low-blue-light warm hearth glow crafted for bedtime",
+        comfortBadgeZh = "零藍光助眠",
+        comfortBadgeEn = "Bedtime Warm",
+        topScrim = 0.30f,
+        midScrim = 0.18f,
+    )
+    AppTheme.PACK_CAT_PAW -> lightThemeSpec(
+        R.drawable.theme_pack_cat_bg,
+        R.drawable.theme_pack_cat_ringing,
+        ThemeArtStyle.THEME_PACK,
+        "貓掌圖示、貓臉開關、響鈴搖掌動畫與圓潤字體",
+        "Cat-paw icons, cat-face switch, Lottie & rounded font",
+        topScrim = 0.30f,
+        midScrim = 0.18f,
+    )
+    AppTheme.PACK_SHIBA_DOG -> lightThemeSpec(
+        R.drawable.theme_pack_dog_bg,
+        R.drawable.theme_pack_dog_ringing,
+        ThemeArtStyle.THEME_PACK,
+        "柴犬狗屋圖示、縫線卡片、柴犬開關與晨光動畫",
+        "Shiba icons, stitched card, dog switch & playful font",
+        topScrim = 0.30f,
+        midScrim = 0.18f,
+    )
+    AppTheme.PACK_ARCH_PHOTO -> darkThemeSpec(
+        R.drawable.theme_pack_arch_bg,
+        R.drawable.theme_pack_arch_ringing,
+        ThemeArtStyle.THEME_PACK,
+        "光影清水模攝影、取景框卡片、黃銅刻度開關與襯線字體",
+        "Architectural photo, viewfinder card, brass switch & serif font",
+        topScrim = 0.36f,
+        midScrim = 0.24f,
     )
     else -> solidVisualSpec
 }

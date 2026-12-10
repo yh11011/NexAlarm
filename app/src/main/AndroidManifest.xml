@@ -150,6 +150,16 @@
             </intent-filter>
         </receiver>
 
+        <!-- 專注模式自動排程切換接收器 -->
+        <receiver
+            android:name=".receiver.FocusModeReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.nexalarm.app.FOCUS_MODE_TRANSITION" />
+            </intent-filter>
+        </receiver>
+
         <!-- 開機自動啟動接收器 -->
         <receiver
             android:name=".receiver.BootReceiver"

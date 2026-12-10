@@ -9,7 +9,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -141,16 +140,19 @@ private fun FolderListCard(
     onClick: () -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    val deleteIcon = LocalThemePack.current.icons.delete
 
-    Box(
+    NexThemedCardBox(
+        active = folder.isEnabled,
         modifier = Modifier
             .fillMaxWidth()
-            .nexGlassSurface(NexCornerRadius.card, elevated = folder.isEnabled)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = { menuExpanded = true }
-            )
-            .padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 14.dp)
+            ),
+        contentPaddingModifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -231,8 +233,8 @@ private fun FolderListCard(
                     DropdownMenuItem(
                         text = { Text(S.deleteFolder, color = DangerRed, fontSize = 14.sp) },
                         leadingIcon = {
-                            Icon(
-                                Icons.Default.DeleteOutline,
+                            ThemeAssetIcon(
+                                asset = deleteIcon,
                                 contentDescription = null,
                                 tint = DangerRed,
                                 modifier = Modifier.size(18.dp)

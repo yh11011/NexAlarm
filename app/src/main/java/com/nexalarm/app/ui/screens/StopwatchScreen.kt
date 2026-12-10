@@ -17,6 +17,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -32,6 +34,7 @@ fun StopwatchScreen(
     viewModel: StopwatchViewModel = viewModel()
 ) {
     val openMenu = LocalMenuAction.current
+    val haptic = LocalHapticFeedback.current
     val elapsedMs by viewModel.elapsedMs.collectAsState()
     val isRunning by viewModel.isRunning.collectAsState()
     val laps by viewModel.laps.collectAsState()
@@ -65,7 +68,9 @@ fun StopwatchScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .padding(horizontal = 24.dp)
+                    .padding(horizontal = 16.dp)
+                    .nexGlassSurface(NexCornerRadius.card)
+                    .padding(horizontal = 18.dp, vertical = 14.dp)
             ) {
                 Row(
                     modifier = Modifier
@@ -184,6 +189,7 @@ fun StopwatchScreen(
                         .size(68.dp)
                         .nexGlassSurface(34.dp, elevated = true)
                         .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             if (isRunning) viewModel.lap() else viewModel.reset()
                         },
                     contentAlignment = Alignment.Center
@@ -201,7 +207,10 @@ fun StopwatchScreen(
                         .size(68.dp)
                         .clip(CircleShape)
                         .background(PrimaryBlue)
-                        .clickable { toggleWithPermission() },
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            toggleWithPermission()
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -226,12 +235,14 @@ internal fun StopwatchTimeDisplay(
         modifier = modifier.padding(vertical = if (hasLaps) 20.dp else 44.dp),
         contentAlignment = Alignment.Center,
     ) {
+        val typographySpec = LocalThemePack.current.typography
         Text(
             text = formatStopwatch(elapsedMs),
             fontSize = if (hasLaps) 56.sp else 68.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontFamily = typographySpec.displayFontFamily,
+            fontWeight = typographySpec.clockWeightActive,
             color = TextPrimary,
-            letterSpacing = (-1).sp,
+            letterSpacing = typographySpec.clockLetterSpacingSp.sp,
             style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
         )
     }

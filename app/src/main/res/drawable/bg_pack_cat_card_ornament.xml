@@ -1,0 +1,17 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="80dp"
+    android:height="64dp"
+    android:viewportWidth="80"
+    android:viewportHeight="64">
+    <!-- Large soft paw watermark -->
+    <path android:fillColor="#D97387" android:pathData="M49,38 C54,38 59,42 59,47.5 C59,52 55.5,54.5 52,54 C50.5,53.8 49.7,53 49,53 C48.3,53 47.5,53.8 46,54 C42.5,54.5 39,52 39,47.5 C39,42 44,38 49,38 Z"/>
+    <path android:fillColor="#D97387" android:pathData="M37,37 m-3.2,0 a3.2,4.0 0 1,0 6.4,0 a3.2,4.0 0 1,0 -6.4,0"/>
+    <path android:fillColor="#D97387" android:pathData="M45,31 m-3.4,0 a3.4,4.2 0 1,0 6.8,0 a3.4,4.2 0 1,0 -6.8,0"/>
+    <path android:fillColor="#D97387" android:pathData="M53.5,31 m-3.4,0 a3.4,4.2 0 1,0 6.8,0 a3.4,4.2 0 1,0 -6.8,0"/>
+    <path android:fillColor="#D97387" android:pathData="M61.5,37 m-3.2,0 a3.2,4.0 0 1,0 6.4,0 a3.2,4.0 0 1,0 -6.4,0"/>
+    <!-- Tiny secondary paw print -->
+    <path android:fillColor="#E39AA8" android:pathData="M21,49 m-4.5,0 a4.5,3.5 0 1,0 9.0,0 a4.5,3.5 0 1,0 -9.0,0"/>
+    <path android:fillColor="#E39AA8" android:pathData="M16,44 m-1.6,0 a1.6,2.0 0 1,0 3.2,0 a1.6,2.0 0 1,0 -3.2,0"/>
+    <path android:fillColor="#E39AA8" android:pathData="M21,42 m-1.7,0 a1.7,2.1 0 1,0 3.4,0 a1.7,2.1 0 1,0 -3.4,0"/>
+    <path android:fillColor="#E39AA8" android:pathData="M26,44 m-1.6,0 a1.6,2.0 0 1,0 3.2,0 a1.6,2.0 0 1,0 -3.2,0"/>
+</vector>

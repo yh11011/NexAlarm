@@ -3,9 +3,6 @@
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -17,6 +14,7 @@ import com.nexalarm.app.data.model.FolderEntity
 import com.nexalarm.app.ui.components.AlarmCard
 import com.nexalarm.app.ui.components.NexBackTopBar
 import com.nexalarm.app.ui.components.NexEmptyState
+import com.nexalarm.app.ui.components.NexThemedFab
 import com.nexalarm.app.ui.components.NexToggle
 import com.nexalarm.app.ui.theme.*
 
@@ -82,17 +80,13 @@ fun FolderDetailScreen(
             }
         }
 
-        FloatingActionButton(
+        NexThemedFab(
             onClick = onAddAlarm,
+            contentDescription = S.newAlarm,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .navigationBarsPadding()
                 .padding(16.dp),
-            containerColor = PrimaryBlue,
-            contentColor = TextOnPrimary,
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Icon(Icons.Default.Add, contentDescription = S.newAlarm, tint = TextOnPrimary)
-        }
+        )
     }
 }
