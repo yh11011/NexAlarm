@@ -26,6 +26,7 @@ NexAlarm is a Kotlin Android alarm application for dependable one-time, recurrin
 | `app/src/main/java/com/nexalarm/app/service/` | Ringing, meeting-mode, and timer/stopwatch live notification services | Changing sound, vibration, foreground behavior, or notification controls |
 | `app/src/test/` | JVM regression tests | Changing domain or state logic |
 | `app/src/androidTest/` | Device and reliability tests | Changing Android runtime behavior |
+| `scripts/publish_local_release.sh` | Self-hosted alarm.nex11.me release packaging | Publishing local signed APKs |
 
 ## Core Flow
 
@@ -53,3 +54,8 @@ NexAlarm is a Kotlin Android alarm application for dependable one-time, recurrin
 - Last map verification: 2026-08-15.
 - Verified from: current `README.md`, Gradle version catalog, repository guidelines, and source layout.
 - Runtime state is intentionally not claimed by this map; re-check the connected device for each device task.
+
+## Recent Release Notes
+
+- 2026-12-10：啟用 alarm.nex11.me/downloads/ 正式簽章 APK 直接分發與 `scripts/publish_local_release.sh`，`UpdatePolicy` 支援本站下載來源並更新線上下載頁與 3 步安裝引導。
+- 2026-12-08：Room 升至 v10（新增資料夾跨裝置同步欄位與 `MIGRATION_9_10`），支援 MCP 複合／群組指令（`capabilities=3`）與群組總開關排程連動；版本升為 1.2.0-beta.1（versionCode 4）。

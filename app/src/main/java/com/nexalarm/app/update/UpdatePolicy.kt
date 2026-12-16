@@ -10,7 +10,6 @@ data class ReleaseInfo(
 
 object UpdatePolicy {
     const val SOURCE = "https://alarm.nex11.me/#download"
-
     private val OFFICIAL_APK_URL = Regex(
         "https://alarm\\.nex11\\.me/downloads/NexAlarm-v[0-9]+\\.[0-9]+\\.[0-9]+(?:-beta\\.[0-9]+)?\\.apk"
     )
