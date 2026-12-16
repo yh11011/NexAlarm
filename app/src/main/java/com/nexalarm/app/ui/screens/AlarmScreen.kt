@@ -43,23 +43,30 @@ fun AlarmScreen(
     val currentTheme = AppSettingsProvider.currentThemeMutableState.value.toSupportedTheme()
     val tabs = listOf(S.single, S.repeat)
 
-    val filteredAlarms = when (selectedTab) {
-        0 -> alarms.filter { !it.isRecurring }
-        1 -> alarms.filter { it.isRecurring }
-        else -> alarms
+    val filteredAlarms = remember(alarms, selectedTab) {
+        when (selectedTab) {
+            0 -> alarms.filter { !it.isRecurring }
+            1 -> alarms.filter { it.isRecurring }
+            else -> alarms
+        }
     }
+    val folderById = remember(folders) { folders.associateBy { it.id } }
     val countdown = rememberCountdownText(filteredAlarms, folders)
-    val enabledAlarms = remember(filteredAlarms, folders) {
+    val enabledAlarms = remember(filteredAlarms, folderById) {
         filteredAlarms.filter { alarm ->
-            val folderEnabled = alarm.folderId?.let { id -> folders.find { it.id == id }?.isEnabled ?: true } ?: true
+            val folderEnabled = alarm.folderId?.let { id -> folderById[id]?.isEnabled ?: true } ?: true
             alarm.isEnabled && folderEnabled
         }
     }
     val nextAlarmTimeText = remember(enabledAlarms) {
         val now = System.currentTimeMillis()
         val next = enabledAlarms
-            .filter { scheduler.getNextTriggerTime(it) > now }
-            .minByOrNull { scheduler.getNextTriggerTime(it) }
+            .mapNotNull { alarm ->
+                val trigger = scheduler.getNextTriggerTime(alarm)
+                if (trigger > now) alarm to trigger else null
+            }
+            .minByOrNull { it.second }
+            ?.first
         next?.let { String.format(Locale.getDefault(), "%02d:%02d", it.hour, it.minute) }
     }
 
@@ -111,7 +118,7 @@ fun AlarmScreen(
                 items(filteredAlarms, key = { it.id }) { alarm ->
                     AlarmCard(
                         alarm = alarm,
-                        folder = folders.find { it.id == alarm.folderId },
+                        folder = alarm.folderId?.let { folderById[it] },
                         onClick = { onAlarmClick(alarm) },
                         onToggle = { onAlarmToggle(alarm) }
                     )

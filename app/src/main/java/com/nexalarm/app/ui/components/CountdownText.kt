@@ -22,8 +22,12 @@ fun rememberCountdownText(alarms: List<AlarmEntity>, folders: List<FolderEntity>
         val disabledFolderIds = folders.filter { !it.isEnabled }.map { it.id }.toSet()
         val next = alarms
             .filter { it.isEnabled && (it.folderId == null || it.folderId !in disabledFolderIds) }
-            .filter { scheduler.getNextTriggerTime(it) > now }
-            .minByOrNull { scheduler.getNextTriggerTime(it) }
+            .mapNotNull { alarm ->
+                val trigger = scheduler.getNextTriggerTime(alarm)
+                if (trigger > now) alarm to trigger else null
+            }
+            .minByOrNull { it.second }
+            ?.first
         if (next == null) "" else scheduler.getTimeUntilText(next, english)
     }
 }

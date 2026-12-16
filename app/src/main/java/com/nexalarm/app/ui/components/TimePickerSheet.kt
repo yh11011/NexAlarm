@@ -1,7 +1,6 @@
 package com.nexalarm.app.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -13,7 +12,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -246,21 +244,6 @@ fun WheelPicker(
                 .width(pickerWidth),
             contentAlignment = Alignment.Center
         ) {
-            // Soft focal selection lens behind the centered value
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(itemHeight)
-                    .padding(horizontal = 4.dp)
-                    .clip(RoundedCornerShape(NexCornerRadius.compact))
-                    .background(AccentDim.copy(alpha = 0.42f))
-                    .border(
-                        width = 1.dp,
-                        color = PrimaryBlue.copy(alpha = 0.24f),
-                        shape = RoundedCornerShape(NexCornerRadius.compact)
-                    )
-            )
-
             Box(
                 modifier = Modifier
                     .fillMaxSize()

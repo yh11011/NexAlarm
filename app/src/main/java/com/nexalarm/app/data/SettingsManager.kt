@@ -11,25 +11,40 @@ import androidx.security.crypto.MasterKey
  * 但這是目前官方推薦的使用方式。未來 AndroidX 可能會推出新的加密儲存 API。
  * 當前實作使用 MasterKey.AES256_GCM 方案，提供足夠的安全性保護。
  */
-class SettingsManager(private val context: Context) {
-    // 一般設定（非敏感，使用普通 SharedPreferences）
-    private val prefs = context.getSharedPreferences("nexalarm_settings", Context.MODE_PRIVATE)
+class SettingsManager(context: Context) {
+    private val appContext = context.applicationContext ?: context
 
-    // 敏感認證資料（使用 EncryptedSharedPreferences，AES256 加密）
-    private val securePrefs = runCatching {
-        val masterKey = MasterKey.Builder(context)
-            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-            .build()
-        EncryptedSharedPreferences.create(
-            context,
-            "nexalarm_auth_secure",
-            masterKey,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-        )
-    }.getOrElse {
-        // 極少數裝置不支援 Keystore 時 fallback（仍安全於一般 prefs）
-        context.getSharedPreferences("nexalarm_auth_fallback", Context.MODE_PRIVATE)
+    // 一般設定（非敏感，使用普通 SharedPreferences）
+    private val prefs = appContext.getSharedPreferences("nexalarm_settings", Context.MODE_PRIVATE)
+
+    // 敏感認證資料（延遲初始化並共用實例，避免讀取一般設定時重複存取 Android Keystore）
+    private val securePrefs by lazy { getOrCreateSecurePrefs(appContext) }
+
+    companion object {
+        @Volatile
+        private var cachedSecurePrefs: android.content.SharedPreferences? = null
+
+        private fun getOrCreateSecurePrefs(appContext: Context): android.content.SharedPreferences {
+            cachedSecurePrefs?.let { return it }
+            return synchronized(this) {
+                cachedSecurePrefs?.let { return it }
+                runCatching {
+                    val masterKey = MasterKey.Builder(appContext)
+                        .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                        .build()
+                    EncryptedSharedPreferences.create(
+                        appContext,
+                        "nexalarm_auth_secure",
+                        masterKey,
+                        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+                    )
+                }.getOrElse {
+                    // 極少數裝置不支援 Keystore 時 fallback（仍安全於一般 prefs）
+                    appContext.getSharedPreferences("nexalarm_auth_fallback", Context.MODE_PRIVATE)
+                }.also { cachedSecurePrefs = it }
+            }
+        }
     }
 
     // ── 一般設定 ──
@@ -137,7 +152,7 @@ class SettingsManager(private val context: Context) {
     }
 
     fun clearAuth() {
-        val id = context.getSharedPreferences("ai_device", Context.MODE_PRIVATE).getString("device_id", null)
+        val id = appContext.getSharedPreferences("ai_device", Context.MODE_PRIVATE).getString("device_id", null)
         authToken?.let { token ->
             if (id != null) {
                 val queue = org.json.JSONArray(securePrefs.getString("device_unregistrations", "[]"))
@@ -145,13 +160,13 @@ class SettingsManager(private val context: Context) {
                 securePrefs.edit().putString("device_unregistrations", queue.toString()).commit()
             }
         }
-        context.getSharedPreferences("ai_device", Context.MODE_PRIVATE).edit().remove("device_id").remove("owner").commit()
+        appContext.getSharedPreferences("ai_device", Context.MODE_PRIVATE).edit().remove("device_id").remove("owner").commit()
         securePrefs.edit()
             .remove("auth_token")
             .remove("auth_user_id")
             .remove("auth_username")
             .remove("auth_display_name")
             .commit()
-        AiDeviceRepository.enqueue(context)
+        AiDeviceRepository.enqueue(appContext)
     }
 }

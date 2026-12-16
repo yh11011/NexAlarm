@@ -18,6 +18,7 @@ class AlarmScheduler(private val context: Context) {
     data class ScheduleResult(val status: String, val triggerAt: Long? = null, val reason: String? = null)
 
     private val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    private val settingsManager = SettingsManager(context.applicationContext ?: context)
 
     /**
      * 排程鬧鐘
@@ -216,7 +217,7 @@ class AlarmScheduler(private val context: Context) {
         if (alarm.scheduledDate != null) {
             return AlarmTimeCalculator.nextTrigger(alarm)
         }
-        val timeZone = SettingsManager(context).timeZoneId
+        val timeZone = settingsManager.timeZoneId
             ?.let(TimeZone::getTimeZone)
             ?: TimeZone.getDefault()
         return AlarmTriggerCalculator.calculateNextTriggerTime(
