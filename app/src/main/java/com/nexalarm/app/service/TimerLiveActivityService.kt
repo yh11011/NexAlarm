@@ -6,8 +6,8 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ServiceInfo
 import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
@@ -16,6 +16,8 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.nexalarm.app.MainActivity
 import com.nexalarm.app.R
+import com.nexalarm.app.util.LiveUpdateNotificationBridge
+import com.nexalarm.app.util.LiveUpdateSpec
 import com.nexalarm.app.util.NotificationHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +25,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class TimerLiveActivityService : Service() {
@@ -32,6 +35,7 @@ class TimerLiveActivityService : Service() {
         const val ACTION_TOGGLE = "com.nexalarm.app.timer.TOGGLE"
         const val ACTION_ADD_MINUTE = "com.nexalarm.app.timer.ADD_MINUTE"
         const val ACTION_RESET = "com.nexalarm.app.timer.RESET"
+        const val ACTION_NOTIFICATION_DISMISSED = "com.nexalarm.app.timer.NOTIFICATION_DISMISSED"
         private const val NOTIFICATION_ID = 2101
 
         fun sync(context: Context) {
@@ -42,21 +46,55 @@ class TimerLiveActivityService : Service() {
     private val prefs by lazy { getSharedPreferences("timer_state", Context.MODE_PRIVATE) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var finishJob: Job? = null
+    private var progressTickerJob: Job? = null
+    private var lastPostedProgress: Int? = null
+    private var notificationDismissedByUser: Boolean = false
+    private var lastObservedStartedAt: Long = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_TOGGLE -> toggle()
-            ACTION_ADD_MINUTE -> addMinute()
-            ACTION_RESET -> resetAndStop()
+            ACTION_TOGGLE -> {
+                notificationDismissedByUser = false
+                lastPostedProgress = null
+                toggle()
+            }
+            ACTION_ADD_MINUTE -> {
+                notificationDismissedByUser = false
+                lastPostedProgress = null
+                addMinute()
+            }
+            ACTION_RESET -> {
+                resetAndStop()
+                return START_NOT_STICKY
+            }
+            ACTION_NOTIFICATION_DISMISSED -> {
+                handleNotificationDismissed()
+                return START_STICKY
+            }
+            ACTION_SYNC -> {
+                // ACTION_SYNC 僅於使用者在 App 內主動操作計時器時透過 startForegroundService 呼叫；
+                // 重置滑掉旗標可確保恢復通知並滿足 startForegroundService 必呼叫 startForeground 的系統契約。
+                notificationDismissedByUser = false
+                lastPostedProgress = null
+            }
+            else -> {
+                val startedAt = prefs.getLong("startedAt", 0L)
+                if (startedAt > 0L && startedAt != lastObservedStartedAt) {
+                    notificationDismissedByUser = false
+                    lastPostedProgress = null
+                }
+            }
         }
-        if (intent?.action != ACTION_RESET) refresh()
+        refresh()
         return START_STICKY
     }
 
+    private fun currentTotalSeconds(): Int = prefs.getInt("totalSec", 300).coerceAtLeast(1)
+
     private fun currentRemaining(): Int {
-        val saved = prefs.getInt("remainingSec", prefs.getInt("totalSec", 300))
+        val saved = prefs.getInt("remainingSec", currentTotalSeconds())
         if (!prefs.getBoolean("isRunning", false)) return saved
         val startedAt = prefs.getLong("startedAt", 0L)
         return TimeActivityMath.remainingSeconds(saved, startedAt, System.currentTimeMillis())
@@ -65,11 +103,12 @@ class TimerLiveActivityService : Service() {
     private fun toggle() {
         val remaining = currentRemaining()
         val running = prefs.getBoolean("isRunning", false)
+        val newStartedAt = if (!running && remaining > 0) System.currentTimeMillis() else 0L
         prefs.edit()
             .putBoolean("isRunning", !running && remaining > 0)
             .putBoolean("isFinished", false)
             .putInt("remainingSec", remaining)
-            .putLong("startedAt", if (!running && remaining > 0) System.currentTimeMillis() else 0L)
+            .putLong("startedAt", newStartedAt)
             .apply()
         broadcastState()
     }
@@ -85,31 +124,104 @@ class TimerLiveActivityService : Service() {
         broadcastState()
     }
 
+    private fun handleNotificationDismissed() {
+        notificationDismissedByUser = true
+        progressTickerJob?.cancel()
+        progressTickerJob = null
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
+    }
+
     private fun refresh() {
         finishJob?.cancel()
+        progressTickerJob?.cancel()
         val remaining = currentRemaining()
+        val total = currentTotalSeconds().coerceAtLeast(remaining)
         val running = prefs.getBoolean("isRunning", false) && remaining > 0
+        lastObservedStartedAt = prefs.getLong("startedAt", 0L)
+
         if (!running && remaining <= 0) {
             finish()
             return
         }
-        ServiceCompat.startForeground(
-            this,
-            NOTIFICATION_ID,
-            notification(remaining, running),
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            } else 0,
-        )
+
+        if (!notificationDismissedByUser) {
+            val progress = LiveUpdateSpec.computeTimerProgress(total, remaining)
+            val chipText = LiveUpdateSpec.resolveTimerChipText(remaining, running)
+            val notif = notification(remaining = remaining, total = total, running = running, progress = progress, chipText = chipText)
+            lastPostedProgress = progress
+            ServiceCompat.startForeground(
+                this,
+                NOTIFICATION_ID,
+                notif,
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                } else 0,
+            )
+            LiveUpdateNotificationBridge.scheduleDiagnostics(
+                scope = scope,
+                context = this,
+                kind = LiveUpdateNotificationBridge.Kind.TIMER,
+                notificationId = NOTIFICATION_ID,
+                notification = notif,
+                channelId = NotificationHelper.CHANNEL_ID_TIMER,
+                shortCriticalText = chipText,
+            )
+        }
+
         if (running) {
             finishJob = scope.launch {
                 delay(remaining * 1000L + 250L)
                 finish()
             }
+            if (!notificationDismissedByUser) {
+                startProgressTicker(total)
+            }
+        }
+    }
+
+    private fun startProgressTicker(totalSeconds: Int) {
+        val intervalMs = LiveUpdateSpec.computeTimerProgressTickIntervalMs(totalSeconds)
+        progressTickerJob = scope.launch {
+            while (isActive) {
+                delay(intervalMs)
+                if (notificationDismissedByUser) break
+                val remaining = currentRemaining()
+                val running = prefs.getBoolean("isRunning", false) && remaining > 0
+                if (!running) break
+
+                val total = currentTotalSeconds().coerceAtLeast(remaining)
+                val progress = LiveUpdateSpec.computeTimerProgress(total, remaining)
+                if (LiveUpdateSpec.shouldPostProgressUpdate(lastPostedProgress, progress)) {
+                    lastPostedProgress = progress
+                    if (
+                        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                        ContextCompat.checkSelfPermission(
+                            this@TimerLiveActivityService,
+                            Manifest.permission.POST_NOTIFICATIONS,
+                        ) == PackageManager.PERMISSION_GRANTED
+                    ) {
+                        val chipText = LiveUpdateSpec.resolveTimerChipText(remaining, running = true)
+                        NotificationManagerCompat.from(this@TimerLiveActivityService).notify(
+                            NOTIFICATION_ID,
+                            notification(
+                                remaining = remaining,
+                                total = total,
+                                running = true,
+                                progress = progress,
+                                chipText = chipText,
+                            ),
+                        )
+                    }
+                }
+            }
         }
     }
 
     private fun finish() {
+        finishJob?.cancel()
+        progressTickerJob?.cancel()
+        lastPostedProgress = null
+        notificationDismissedByUser = false
         prefs.edit()
             .putBoolean("isRunning", false)
             .putBoolean("isFinished", true)
@@ -117,10 +229,29 @@ class TimerLiveActivityService : Service() {
             .putLong("startedAt", 0L)
             .apply()
         if (
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
-            PackageManager.PERMISSION_GRANTED
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
         ) {
-            NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, notification(0, false))
+            val notif = notification(
+                remaining = 0,
+                total = currentTotalSeconds(),
+                running = false,
+                progress = null,
+                chipText = null,
+            )
+            NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, notif)
+            LiveUpdateNotificationBridge.scheduleDiagnostics(
+                scope = scope,
+                context = this,
+                kind = LiveUpdateNotificationBridge.Kind.TIMER,
+                notificationId = NOTIFICATION_ID,
+                notification = notif,
+                channelId = NotificationHelper.CHANNEL_ID_TIMER,
+                shortCriticalText = null,
+            )
         }
         broadcastState()
         stopForeground(STOP_FOREGROUND_DETACH)
@@ -128,6 +259,11 @@ class TimerLiveActivityService : Service() {
     }
 
     private fun resetAndStop() {
+        finishJob?.cancel()
+        progressTickerJob?.cancel()
+        lastPostedProgress = null
+        notificationDismissedByUser = false
+        lastObservedStartedAt = 0L
         val total = prefs.getInt("totalSec", 300)
         prefs.edit()
             .putBoolean("isRunning", false)
@@ -140,7 +276,13 @@ class TimerLiveActivityService : Service() {
         stopSelf()
     }
 
-    private fun notification(remaining: Int, running: Boolean): Notification {
+    private fun notification(
+        remaining: Int,
+        total: Int,
+        running: Boolean,
+        progress: Int?,
+        chipText: String?,
+    ): Notification {
         val open = PendingIntent.getActivity(
             this,
             2100,
@@ -165,27 +307,45 @@ class TimerLiveActivityService : Service() {
             Intent(this, TimerLiveActivityService::class.java).setAction(ACTION_RESET),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        return NotificationCompat.Builder(this, NotificationHelper.CHANNEL_ID_TIMER)
+        val dismissed = PendingIntent.getService(
+            this,
+            2104,
+            Intent(this, TimerLiveActivityService::class.java).setAction(ACTION_NOTIFICATION_DISMISSED),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val builder = NotificationCompat.Builder(this, NotificationHelper.CHANNEL_ID_TIMER)
             .setSmallIcon(R.drawable.ic_alarm)
             .setContentTitle(if (remaining == 0) "計時完成" else "計時器")
             .setContentText(if (running) "剩餘時間" else if (remaining == 0) "時間到" else "已暫停")
             .setContentIntent(open)
             .setOngoing(remaining > 0)
             .setOnlyAlertOnce(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
             .setWhen(if (running) System.currentTimeMillis() + remaining * 1000L else System.currentTimeMillis())
             .setUsesChronometer(running)
             .setChronometerCountDown(running)
             .setShowWhen(running)
-            .setRequestPromotedOngoing(remaining > 0)
             .apply {
                 if (remaining > 0) {
+                    setDeleteIntent(dismissed)
                     addAction(0, if (running) "暫停" else "繼續", toggle)
                     addAction(0, "+1 分鐘", add)
                     addAction(0, "停止", reset)
                 }
             }
-            .build()
+
+        LiveUpdateNotificationBridge.applyLiveUpdateSafely(
+            builder = builder,
+            request = LiveUpdateNotificationBridge.LiveUpdateRequest(
+                kind = LiveUpdateNotificationBridge.Kind.TIMER,
+                isOngoing = remaining > 0,
+                requestPromoted = remaining > 0,
+                shortCriticalText = chipText,
+                progressPercent = if (remaining > 0) progress ?: LiveUpdateSpec.computeTimerProgress(total, remaining) else null,
+            ),
+        )
+        return builder.build()
     }
 
     private fun broadcastState() {
@@ -198,6 +358,7 @@ class TimerLiveActivityService : Service() {
 
     override fun onDestroy() {
         finishJob?.cancel()
+        progressTickerJob?.cancel()
         scope.cancel()
         super.onDestroy()
     }

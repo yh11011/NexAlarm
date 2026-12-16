@@ -36,6 +36,8 @@ import com.nexalarm.app.util.AlarmNotificationAction
 import com.nexalarm.app.util.AlarmPresentationPolicy
 import com.nexalarm.app.util.AlarmScheduler
 import com.nexalarm.app.util.AppSettingsProvider
+import com.nexalarm.app.util.LiveUpdateNotificationBridge
+import com.nexalarm.app.util.LiveUpdateSpec
 import com.nexalarm.app.util.NotificationHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -123,6 +125,7 @@ class AlarmService : Service() {
     private var snoozeEnabled: Boolean = true
     private var alarmVolume: Int = 80
     private var ringtoneUri: String = ""
+    private var lastChipText: String? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -267,8 +270,10 @@ class AlarmService : Service() {
                             Manifest.permission.POST_NOTIFICATIONS,
                         ) == PackageManager.PERMISSION_GRANTED
                     ) {
+                        val updatedNotification = createNotification(onlyAlertOnce = true)
                         NotificationManagerCompat.from(this@AlarmService)
-                            .notify(NOTIFICATION_ID, createNotification(onlyAlertOnce = true))
+                            .notify(NOTIFICATION_ID, updatedNotification)
+                        scheduleIslandDiagnostics(updatedNotification)
                     }
                 }
             } catch (e: Exception) {
@@ -287,6 +292,8 @@ class AlarmService : Service() {
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, fgsType)
         if (reAlert) {
             notifyIfPermitted(notification)
+        } else {
+            scheduleIslandDiagnostics(notification)
         }
     }
 
@@ -299,7 +306,20 @@ class AlarmService : Service() {
             ) == PackageManager.PERMISSION_GRANTED
         ) {
             NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, notification)
+            scheduleIslandDiagnostics(notification)
         }
+    }
+
+    private fun scheduleIslandDiagnostics(notification: Notification) {
+        LiveUpdateNotificationBridge.scheduleDiagnostics(
+            scope = serviceScope,
+            context = this,
+            kind = LiveUpdateNotificationBridge.Kind.ALARM_RINGING,
+            notificationId = NOTIFICATION_ID,
+            notification = notification,
+            channelId = NotificationHelper.CHANNEL_ID_ALARM,
+            shortCriticalText = lastChipText,
+        )
     }
 
     private fun createFullScreenPendingIntent(): PendingIntent {
@@ -546,13 +566,15 @@ class AlarmService : Service() {
     /**
      * 建立高優先級響鈴通知：
      * - 顯示標題／行程群組名稱（無標題時顯示時間 HH:mm）、響鈴狀態副標與「延後／關閉」按鈕
-     * - 不啟用 setRequestPromotedOngoing，避免 Android 16 將鬧鐘通知降格為狀態列膠囊而不彈出橫幅
+     * - 先完成基礎鬧鐘通知與 FullScreenIntent 建構，再透過例外隔離層嘗試 Android 16 Live Update 上島，
+     *   確保上島邏輯出錯或系統不放行時絕不影響 startForeground()、響鈴與全螢幕介面
      * - 單純點擊通知本體由 contentIntent 開啟全螢幕
      * - Android 14+ 左右滑掉通知由 deleteIntent 自動視為關閉鬧鐘
      */
     private fun createNotification(onlyAlertOnce: Boolean = false): Notification {
         val fullScreenPendingIntent = createFullScreenPendingIntent()
-        val contentText = if (com.nexalarm.app.util.FocusModeScheduler.syncIfNeeded(this)) {
+        val meetingModeActive = com.nexalarm.app.util.FocusModeScheduler.syncIfNeeded(this)
+        val contentText = if (meetingModeActive) {
             S.meetingModeActive
         } else {
             S.alarmRinging
@@ -603,7 +625,7 @@ class AlarmService : Service() {
             dismissPendingIntent,
         ).setShowsUserInterface(false).build()
 
-        return NotificationCompat.Builder(this, NotificationHelper.CHANNEL_ID_ALARM)
+        val builder = NotificationCompat.Builder(this, NotificationHelper.CHANNEL_ID_ALARM)
             .setContentTitle(displayLabel)
             .setContentText(contentText)
             .setSmallIcon(R.drawable.ic_alarm)
@@ -626,7 +648,24 @@ class AlarmService : Service() {
                     }
                 }
             }
-            .build()
+
+        val chipText = LiveUpdateSpec.resolveAlarmChipText(
+            timeText = timeText,
+            customLabel = customLabel,
+            meetingModeActive = meetingModeActive,
+        )
+        lastChipText = chipText
+        LiveUpdateNotificationBridge.applyLiveUpdateSafely(
+            builder = builder,
+            request = LiveUpdateNotificationBridge.LiveUpdateRequest(
+                kind = LiveUpdateNotificationBridge.Kind.ALARM_RINGING,
+                isOngoing = true,
+                requestPromoted = true,
+                shortCriticalText = chipText,
+                progressPercent = null,
+            ),
+        )
+        return builder.build()
     }
 
     override fun onDestroy() {

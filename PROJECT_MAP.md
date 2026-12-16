@@ -22,6 +22,8 @@ NexAlarm is a Kotlin Android alarm application for dependable one-time, recurrin
 | `app/src/main/java/com/nexalarm/app/ui/` | Compose screens, components, themes | Changing user-visible behavior |
 | `app/src/main/java/com/nexalarm/app/viewmodel/` | UI state and orchestration | Changing screen logic |
 | `app/src/main/java/com/nexalarm/app/util/AlarmScheduler.kt` | Alarm scheduling policy | Changing trigger behavior |
+| `app/src/main/java/com/nexalarm/app/util/LiveUpdateSpec.kt` | Pure Kotlin Android 16 Live Updates chip text and timer progress policy | Changing island chip formatting, progress throttling, or SDK_INT_FULL formatting |
+| `app/src/main/java/com/nexalarm/app/util/LiveUpdateNotificationBridge.kt` | Exception-isolated Android 16 Live Updates bridge and delayed NexAlarmIsland diagnostics | Changing promoted notification behavior, ProgressStyle, or island diagnostics |
 | `app/src/main/java/com/nexalarm/app/receiver/` | Alarm and boot events | Changing delivery or rescheduling |
 | `app/src/main/java/com/nexalarm/app/service/` | Ringing, meeting-mode, and timer/stopwatch live notification services | Changing sound, vibration, foreground behavior, or notification controls |
 | `app/src/test/` | JVM regression tests | Changing domain or state logic |

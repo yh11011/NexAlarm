@@ -12,7 +12,13 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.nexalarm.app.MainActivity
 import com.nexalarm.app.R
+import com.nexalarm.app.util.LiveUpdateNotificationBridge
+import com.nexalarm.app.util.LiveUpdateSpec
 import com.nexalarm.app.util.NotificationHelper
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 
 class StopwatchLiveActivityService : Service() {
 
@@ -21,6 +27,7 @@ class StopwatchLiveActivityService : Service() {
         const val ACTION_TOGGLE = "com.nexalarm.app.stopwatch.TOGGLE"
         const val ACTION_LAP = "com.nexalarm.app.stopwatch.LAP"
         const val ACTION_RESET = "com.nexalarm.app.stopwatch.RESET"
+        const val ACTION_NOTIFICATION_DISMISSED = "com.nexalarm.app.stopwatch.NOTIFICATION_DISMISSED"
         private const val NOTIFICATION_ID = 2201
 
         fun sync(context: Context) {
@@ -29,16 +36,41 @@ class StopwatchLiveActivityService : Service() {
     }
 
     private val prefs by lazy { getSharedPreferences("stopwatch_state", Context.MODE_PRIVATE) }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var notificationDismissedByUser: Boolean = false
+    private var lastObservedStartedAt: Long = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_TOGGLE -> toggle()
-            ACTION_LAP -> lap()
-            ACTION_RESET -> resetAndStop()
+            ACTION_TOGGLE -> {
+                notificationDismissedByUser = false
+                toggle()
+            }
+            ACTION_LAP -> {
+                notificationDismissedByUser = false
+                lap()
+            }
+            ACTION_RESET -> {
+                resetAndStop()
+                return START_NOT_STICKY
+            }
+            ACTION_NOTIFICATION_DISMISSED -> {
+                handleNotificationDismissed()
+                return START_STICKY
+            }
+            ACTION_SYNC -> {
+                notificationDismissedByUser = false
+            }
+            else -> {
+                val startedAt = prefs.getLong("startedAt", 0L)
+                if (startedAt > 0L && startedAt != lastObservedStartedAt) {
+                    notificationDismissedByUser = false
+                }
+            }
         }
-        if (intent?.action != ACTION_RESET) refresh()
+        refresh()
         return START_STICKY
     }
 
@@ -71,7 +103,14 @@ class StopwatchLiveActivityService : Service() {
         broadcastState()
     }
 
+    private fun handleNotificationDismissed() {
+        notificationDismissedByUser = true
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
+    }
+
     private fun resetAndStop() {
+        notificationDismissedByUser = false
+        lastObservedStartedAt = 0L
         prefs.edit().clear().apply()
         broadcastState()
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -81,21 +120,36 @@ class StopwatchLiveActivityService : Service() {
     private fun refresh() {
         val value = elapsed()
         val running = prefs.getBoolean("isRunning", false)
+        lastObservedStartedAt = prefs.getLong("startedAt", 0L)
         if (!running && value == 0L) {
+            notificationDismissedByUser = false
             stopSelf()
             return
         }
+        if (notificationDismissedByUser) return
+
+        val chipText = LiveUpdateSpec.resolveStopwatchChipText(value, running)
+        val notif = notification(value, running, chipText)
         ServiceCompat.startForeground(
             this,
             NOTIFICATION_ID,
-            notification(value, running),
+            notif,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
             } else 0,
         )
+        LiveUpdateNotificationBridge.scheduleDiagnostics(
+            scope = scope,
+            context = this,
+            kind = LiveUpdateNotificationBridge.Kind.STOPWATCH,
+            notificationId = NOTIFICATION_ID,
+            notification = notif,
+            channelId = NotificationHelper.CHANNEL_ID_STOPWATCH,
+            shortCriticalText = chipText,
+        )
     }
 
-    private fun notification(elapsed: Long, running: Boolean): Notification {
+    private fun notification(elapsed: Long, running: Boolean, chipText: String?): Notification {
         val open = PendingIntent.getActivity(
             this,
             2200,
@@ -105,22 +159,35 @@ class StopwatchLiveActivityService : Service() {
         val toggle = action(2201, ACTION_TOGGLE)
         val lap = action(2202, ACTION_LAP)
         val reset = action(2203, ACTION_RESET)
-        return NotificationCompat.Builder(this, NotificationHelper.CHANNEL_ID_STOPWATCH)
+        val dismissed = action(2204, ACTION_NOTIFICATION_DISMISSED)
+        val builder = NotificationCompat.Builder(this, NotificationHelper.CHANNEL_ID_STOPWATCH)
             .setSmallIcon(R.drawable.ic_alarm)
             .setContentTitle("碼錶")
             .setContentText(if (running) "計時中" else "已暫停 · ${format(elapsed)}")
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
             .setWhen(System.currentTimeMillis() - elapsed)
             .setUsesChronometer(running)
             .setShowWhen(running)
-            .setRequestPromotedOngoing(true)
+            .setDeleteIntent(dismissed)
             .addAction(0, if (running) "暫停" else "繼續", toggle)
             .apply { if (running) addAction(0, "分圈", lap) }
             .addAction(0, "停止", reset)
-            .build()
+
+        LiveUpdateNotificationBridge.applyLiveUpdateSafely(
+            builder = builder,
+            request = LiveUpdateNotificationBridge.LiveUpdateRequest(
+                kind = LiveUpdateNotificationBridge.Kind.STOPWATCH,
+                isOngoing = true,
+                requestPromoted = true,
+                shortCriticalText = chipText,
+                progressPercent = null,
+            ),
+        )
+        return builder.build()
     }
 
     private fun action(requestCode: Int, action: String) = PendingIntent.getService(
@@ -141,5 +208,10 @@ class StopwatchLiveActivityService : Service() {
     private fun format(ms: Long): String {
         val totalSeconds = ms / 1000L
         return "%02d:%02d:%02d".format(totalSeconds / 3600, (totalSeconds / 60) % 60, totalSeconds % 60)
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
     }
 }

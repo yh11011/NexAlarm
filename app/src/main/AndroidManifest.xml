@@ -14,7 +14,7 @@
     <!-- 精確鬧鐘權限（Android 13+ = API 33+，不須使用者手動授權） -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 
-    <!-- 通知權限（Android 13+） -->
+    <!-- 通知權限（Android 13+）與 Live Updates 上島權限（Android 16+ 必備） -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
 
