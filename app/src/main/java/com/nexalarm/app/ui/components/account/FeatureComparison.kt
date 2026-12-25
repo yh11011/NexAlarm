@@ -41,6 +41,7 @@ fun FeatureComparison(isPremium: Boolean) {
             freeLimit = if (!isPremium) FeatureFlags.FREE_FOLDER_LIMIT else null
         )
         FeatureRow(text = S.cloudBackupRestore, enabled = isPremium)
+        FeatureRow(text = S.calendarPremiumBenefit, enabled = isPremium)
         FeatureRow(text = S.aiPremiumBenefit, enabled = isPremium)
     }
 }

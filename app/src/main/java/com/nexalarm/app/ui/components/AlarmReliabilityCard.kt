@@ -132,7 +132,7 @@ fun AlarmReliabilityCard(
 }
 
 @Composable
-private fun ReliabilityCheckRow(
+internal fun ReliabilityCheckRow(
     label: String,
     key: String,
     state: ReliabilityState,

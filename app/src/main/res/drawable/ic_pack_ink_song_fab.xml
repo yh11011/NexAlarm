@@ -1,0 +1,9 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="26dp"
+    android:height="26dp"
+    android:viewportWidth="26"
+    android:viewportHeight="26">
+    <!-- Calligraphic tapered brush plus (seal container itself frames the stamp) -->
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M11.7,5.2 C12.0,4.5 14.0,4.5 14.3,5.2 L13.9,11.9 L20.7,11.6 C21.4,11.9 21.4,14.1 20.7,14.4 L13.9,14.1 L14.2,20.8 C13.9,21.5 12.1,21.5 11.8,20.8 L12.1,14.1 L5.3,14.4 C4.6,14.1 4.6,11.9 5.3,11.6 L12.1,11.9 Z"/>
+</vector>

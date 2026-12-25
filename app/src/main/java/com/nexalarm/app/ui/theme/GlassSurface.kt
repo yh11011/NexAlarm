@@ -1,6 +1,11 @@
 package com.nexalarm.app.ui.theme
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -12,7 +17,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
@@ -28,6 +35,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nexalarm.app.util.AppSettingsProvider
+import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -56,6 +65,7 @@ enum class NexBackgroundSlot {
 fun NexBackground(
     modifier: Modifier = Modifier,
     slot: NexBackgroundSlot = NexBackgroundSlot.MAIN_LIST,
+    scrollProgress: Float = 0f,
     content: @Composable BoxScope.() -> Unit
 ) {
     val themePack = LocalThemePack.current
@@ -115,21 +125,31 @@ fun NexBackground(
                 }
             }
         } else if (bgSpec.hasImage || (slot == NexBackgroundSlot.RINGING && ringingSpec.backdropImage != null)) {
+            val isPanoramicActive = bgSpec.isPanoramicScroll && slot != NexBackgroundSlot.RINGING
+            val effectiveSlotKey = if (isPanoramicActive) NexBackgroundSlot.MAIN_LIST else slot
             Crossfade(
-                targetState = Triple(themePack.id, bgSpec, slot),
+                targetState = Triple(themePack.id, bgSpec, effectiveSlotKey),
                 animationSpec = tween(durationMillis = 280),
                 label = "nexThemeSlot"
             ) { (_, activeBg, activeSlot) ->
-                val imageSource = when (activeSlot) {
-                    NexBackgroundSlot.RINGING -> ringingSpec.backdropImage ?: activeBg.heroImage ?: activeBg.mainImage
+                val isRingingSlot = activeSlot == NexBackgroundSlot.RINGING
+                val panActive = activeBg.isPanoramicScroll && !isRingingSlot
+                val imageSource = when {
+                    isRingingSlot -> ringingSpec.backdropImage ?: activeBg.heroImage ?: activeBg.mainImage
                     else -> activeBg.mainImage
                 }
                 if (imageSource != null) {
-                    val alignment = when (activeSlot) {
-                        NexBackgroundSlot.GROUPS -> Alignment.TopCenter
-                        NexBackgroundSlot.RINGING -> Alignment.Center
+                    val alignment = when {
+                        panActive -> {
+                            val span = activeBg.parallaxFactor.coerceIn(0.2f, 1.0f)
+                            val bias = (-span + 2f * span * scrollProgress.coerceIn(0f, 1f))
+                            BiasAlignment(horizontalBias = bias, verticalBias = 0f)
+                        }
+                        activeSlot == NexBackgroundSlot.GROUPS -> Alignment.TopCenter
+                        isRingingSlot -> Alignment.Center
                         else -> Alignment.BottomCenter
                     }
+                    val overlaySlot = if (panActive) slot else activeSlot
                     Box(modifier = Modifier.fillMaxSize()) {
                         ThemeAssetImage(
                             source = imageSource,
@@ -139,8 +159,17 @@ fun NexBackground(
                             modifier = Modifier.fillMaxSize(),
                         )
 
-                        when (activeSlot) {
-                            NexBackgroundSlot.RINGING -> {
+                        if (panActive && activeBg.ambientOverlay != BackgroundAmbientOverlay.NONE) {
+                            PanoramicAmbientOverlay(
+                                overlay = activeBg.ambientOverlay,
+                                scrollProgress = scrollProgress,
+                                accent = accentColor,
+                                paperColor = scrimBase,
+                            )
+                        }
+
+                        when {
+                            overlaySlot == NexBackgroundSlot.RINGING -> {
                                 // Dual top & bottom edge scrim: protects 84sp clock (top) and Snooze/Dismiss buttons (bottom)
                                 // while keeping the middle centerpiece band (42%..72%) vivid and unobstructed.
                                 Box(
@@ -159,7 +188,24 @@ fun NexBackground(
                                 )
                             }
 
-                            NexBackgroundSlot.TIME_TOOL -> {
+                            panActive -> {
+                                // Unified neutral scrim across all 4 panoramic tabs: zero tint shift on Groups
+                                // and zero opacity jump when swiping continuously across the handscroll/screen.
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.verticalGradient(
+                                                0.0f to scrimBase.copy(alpha = activeBg.topScrimAlpha),
+                                                0.50f to scrimBase.copy(alpha = activeBg.midScrimAlpha),
+                                                0.85f to scrimBase.copy(alpha = activeBg.bottomScrimAlpha),
+                                                1.0f to scrimBase.copy(alpha = activeBg.bottomScrimAlpha * 0.85f),
+                                            )
+                                        )
+                                )
+                            }
+
+                            overlaySlot == NexBackgroundSlot.TIME_TOOL -> {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -178,23 +224,21 @@ fun NexBackground(
                                 )
                             }
 
-                            NexBackgroundSlot.GROUPS -> {
+                            overlaySlot == NexBackgroundSlot.GROUPS -> {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .background(
-                                            Brush.linearGradient(
-                                                colors = listOf(
-                                                    scrimBase.copy(alpha = (activeBg.topScrimAlpha + 0.16f).coerceAtMost(0.75f)),
-                                                    secondaryColor.copy(alpha = 0.07f),
-                                                    scrimBase.copy(alpha = (activeBg.midScrimAlpha + 0.12f).coerceAtMost(0.65f)),
-                                                )
+                                            Brush.verticalGradient(
+                                                0.0f to scrimBase.copy(alpha = (activeBg.topScrimAlpha + 0.12f).coerceAtMost(0.75f)),
+                                                0.55f to scrimBase.copy(alpha = (activeBg.midScrimAlpha + 0.06f).coerceAtMost(0.55f)),
+                                                1.0f to scrimBase.copy(alpha = activeBg.bottomScrimAlpha),
                                             )
                                         )
                                 )
                             }
 
-                            NexBackgroundSlot.HOME_HERO -> {
+                            overlaySlot == NexBackgroundSlot.HOME_HERO -> {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -208,7 +252,7 @@ fun NexBackground(
                                 )
                             }
 
-                            NexBackgroundSlot.MAIN_LIST -> {
+                            else -> {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -310,6 +354,94 @@ fun NexThemedCardBox(
             // Bottom-right
             drawLine(bracketColor, Offset(size.width - inset - arm, size.height - inset), Offset(size.width - inset, size.height - inset), strokeW)
             drawLine(bracketColor, Offset(size.width - inset, size.height - inset), Offset(size.width - inset, size.height - inset - arm), strokeW)
+        }
+
+        CardBorderDecoration.INK_SCROLL_FRAME -> Modifier.drawWithContent {
+            drawContent()
+            // Traditional Song Dynasty scroll mounting double hairline + stepped corner frets (回紋錦邊)
+            val inset = 4.dp.toPx()
+            val innerCorner = (cornerDp.toPx() - inset).coerceAtLeast(4f)
+            val frameColor = if (active) palette.primary.copy(alpha = 0.34f) else palette.border.copy(alpha = 0.36f)
+            val fretColor = if (active) palette.primary.copy(alpha = 0.62f) else palette.border.copy(alpha = 0.48f)
+            val strokeThin = 0.9.dp.toPx()
+            val strokeFret = 1.3.dp.toPx()
+            drawRoundRect(
+                color = frameColor,
+                topLeft = Offset(inset, inset),
+                size = Size(size.width - inset * 2f, size.height - inset * 2f),
+                cornerRadius = CornerRadius(innerCorner, innerCorner),
+                style = Stroke(width = strokeThin),
+            )
+            // Stepped corner frets
+            val step = 7.dp.toPx()
+            val arm = 12.dp.toPx()
+            val f = 7.5.dp.toPx()
+            // Top-left fret
+            drawLine(fretColor, Offset(f, f + arm), Offset(f, f + step * 0.5f), strokeFret)
+            drawLine(fretColor, Offset(f, f + step * 0.5f), Offset(f + step * 0.5f, f + step * 0.5f), strokeFret)
+            drawLine(fretColor, Offset(f + step * 0.5f, f + step * 0.5f), Offset(f + step * 0.5f, f), strokeFret)
+            drawLine(fretColor, Offset(f + step * 0.5f, f), Offset(f + arm, f), strokeFret)
+            // Bottom-right fret
+            val rx = size.width - f
+            val by = size.height - f
+            drawLine(fretColor, Offset(rx, by - arm), Offset(rx, by - step * 0.5f), strokeFret)
+            drawLine(fretColor, Offset(rx, by - step * 0.5f), Offset(rx - step * 0.5f, by - step * 0.5f), strokeFret)
+            drawLine(fretColor, Offset(rx - step * 0.5f, by - step * 0.5f), Offset(rx - step * 0.5f, by), strokeFret)
+            drawLine(fretColor, Offset(rx - step * 0.5f, by), Offset(rx - arm, by), strokeFret)
+        }
+
+        CardBorderDecoration.INK_GOLD_FRAME -> Modifier.drawWithContent {
+            drawContent()
+            // Nocturnal lacquer & gold folding-screen corner brackets + inlay dots + top/bottom gold filaments
+            val inset = 4.dp.toPx()
+            val arm = 14.dp.toPx()
+            val goldColor = if (active) palette.primary.copy(alpha = 0.72f) else palette.border.copy(alpha = 0.45f)
+            val filament = if (active) palette.primary.copy(alpha = 0.24f) else Color.Transparent
+            val sw = 1.25.dp.toPx()
+            val dotR = 1.8.dp.toPx()
+            val w = size.width
+            val h = size.height
+            // Top & bottom subtle gold filament inlay
+            drawLine(filament, Offset(inset + arm + 8.dp.toPx(), inset), Offset(w - inset - arm - 8.dp.toPx(), inset), 0.7.dp.toPx())
+            drawLine(filament, Offset(inset + arm + 8.dp.toPx(), h - inset), Offset(w - inset - arm - 8.dp.toPx(), h - inset), 0.7.dp.toPx())
+            // Four crisp L-corners
+            drawLine(goldColor, Offset(inset, inset + arm), Offset(inset, inset), sw)
+            drawLine(goldColor, Offset(inset, inset), Offset(inset + arm, inset), sw)
+            drawLine(goldColor, Offset(w - inset - arm, inset), Offset(w - inset, inset), sw)
+            drawLine(goldColor, Offset(w - inset, inset), Offset(w - inset, inset + arm), sw)
+            drawLine(goldColor, Offset(inset, h - inset - arm), Offset(inset, h - inset), sw)
+            drawLine(goldColor, Offset(inset, h - inset), Offset(inset + arm, h - inset), sw)
+            drawLine(goldColor, Offset(w - inset - arm, h - inset), Offset(w - inset, h - inset), sw)
+            drawLine(goldColor, Offset(w - inset, h - inset), Offset(w - inset, h - inset - arm), sw)
+            // Corner pin dots when active
+            if (active) {
+                val p = inset + 3.5.dp.toPx()
+                drawCircle(goldColor, dotR, Offset(p, p))
+                drawCircle(goldColor, dotR, Offset(w - p, p))
+                drawCircle(goldColor, dotR, Offset(p, h - p))
+                drawCircle(goldColor, dotR, Offset(w - p, h - p))
+            }
+        }
+
+        CardBorderDecoration.INK_GALLERY_RULE -> Modifier.drawWithContent {
+            drawContent()
+            // Kyoto contemporary gallery: bold jet-ink left bar + single restrained vermilion square seal dot
+            val barW = 2.6.dp.toPx()
+            val barColor = if (active) palette.primary.copy(alpha = 0.92f) else palette.border.copy(alpha = 0.55f)
+            drawRect(
+                color = barColor,
+                topLeft = Offset.Zero,
+                size = Size(barW, size.height),
+            )
+            if (active) {
+                val sealSize = 5.dp.toPx()
+                val pad = 7.dp.toPx()
+                drawRect(
+                    color = palette.secondary.copy(alpha = 0.90f),
+                    topLeft = Offset(size.width - pad - sealSize, size.height - pad - sealSize),
+                    size = Size(sealSize, sealSize),
+                )
+            }
         }
 
         CardBorderDecoration.GLASS_HAIRLINE -> Modifier
@@ -518,4 +650,99 @@ fun Modifier.nexGlassSurface(
     return clip(shape)
         .background(surfaceColor, shape)
         .then(borderModifier)
+}
+
+@Composable
+private fun PanoramicAmbientOverlay(
+    overlay: BackgroundAmbientOverlay,
+    scrollProgress: Float,
+    accent: Color,
+    paperColor: Color,
+) {
+    val transition = rememberInfiniteTransition(label = "panoramicAmbient")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(
+                durationMillis = if (overlay == BackgroundAmbientOverlay.DRIFTING_MIST) 16_000 else 9_000,
+                easing = LinearEasing,
+            ),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "ambientPhase",
+    )
+
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        val rad = phase * 2.0 * PI
+
+        when (overlay) {
+            BackgroundAmbientOverlay.DRIFTING_MIST -> {
+                // Soft translucent mountain mist veil drifting serenely across the Song handscroll
+                val driftA = sin(rad).toFloat() * w * 0.14f
+                val driftB = cos(rad).toFloat() * w * 0.18f
+                val mistA = Offset(w * 0.36f + driftA, h * 0.62f)
+                drawOval(
+                    brush = Brush.radialGradient(
+                        colors = listOf(paperColor.copy(alpha = 0.28f), Color.Transparent),
+                        center = mistA,
+                        radius = w * 0.68f,
+                    ),
+                    topLeft = Offset(mistA.x - w * 0.68f, mistA.y - h * 0.12f),
+                    size = Size(w * 1.36f, h * 0.24f),
+                )
+                val mistB = Offset(w * 0.70f - driftB, h * 0.78f)
+                drawOval(
+                    brush = Brush.radialGradient(
+                        colors = listOf(paperColor.copy(alpha = 0.22f), Color.Transparent),
+                        center = mistB,
+                        radius = w * 0.58f,
+                    ),
+                    topLeft = Offset(mistB.x - w * 0.58f, mistB.y - h * 0.10f),
+                    size = Size(w * 1.16f, h * 0.20f),
+                )
+            }
+
+            BackgroundAmbientOverlay.GOLD_LEAF_SHIMMER -> {
+                // Breathing antique gold-leaf dust motes
+                val seeds = listOf(
+                    Triple(0.14f, 0.22f, 2.2f),
+                    Triple(0.78f, 0.18f, 1.8f),
+                    Triple(0.38f, 0.44f, 2.0f),
+                    Triple(0.86f, 0.52f, 2.4f),
+                    Triple(0.22f, 0.68f, 1.7f),
+                    Triple(0.64f, 0.74f, 2.1f),
+                    Triple(0.48f, 0.86f, 1.6f),
+                )
+                seeds.forEachIndexed { idx, (fx, fy, rDp) ->
+                    val pulse = 0.25f + 0.75f * ((sin(rad + idx * 1.15).toFloat() + 1f) * 0.5f)
+                    drawCircle(
+                        color = accent.copy(alpha = 0.16f + 0.28f * pulse),
+                        radius = rDp.dp.toPx(),
+                        center = Offset(w * fx, h * fy),
+                    )
+                }
+                // Whisper-thin vertical antique-gold fold sheen reacting when sliding between screen panels
+                val panelPos = (scrollProgress.coerceIn(0f, 1f) * 3f)
+                val distFromSnap = abs(panelPos - kotlin.math.round(panelPos))
+                val sheenAlpha = (distFromSnap * 2f).coerceIn(0f, 1f) * 0.16f
+                if (sheenAlpha > 0.005f) {
+                    val sheenX = w * (0.2f + 0.6f * (panelPos % 1f))
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(Color.Transparent, accent.copy(alpha = sheenAlpha), Color.Transparent),
+                            startX = sheenX - w * 0.16f,
+                            endX = sheenX + w * 0.16f,
+                        ),
+                        topLeft = Offset(sheenX - w * 0.16f, 0f),
+                        size = Size(w * 0.32f, h),
+                    )
+                }
+            }
+
+            BackgroundAmbientOverlay.NONE -> Unit
+        }
+    }
 }

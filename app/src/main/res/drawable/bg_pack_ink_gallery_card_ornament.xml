@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="84dp"
+    android:height="64dp"
+    android:viewportWidth="84"
+    android:viewportHeight="64">
+    <!-- Minimalist dry-brush sweep + tiny vermilion square seal -->
+    <path android:strokeColor="#1A1C1E" android:strokeWidth="2.4" android:strokeLineCap="round"
+        android:pathData="M16,60 Q44,44 78,24"/>
+    <path android:strokeColor="#1A1C1E" android:strokeWidth="0.9" android:strokeLineCap="round"
+        android:pathData="M24,62 Q50,48 80,31"/>
+    <path android:fillColor="#A82824"
+        android:pathData="M69,48 L75,48 L75,54 L69,54 Z"/>
+</vector>

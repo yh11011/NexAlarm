@@ -1,0 +1,11 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="26dp"
+    android:height="26dp"
+    android:viewportWidth="26"
+    android:viewportHeight="26">
+    <path android:fillColor="#1A1C1E" android:strokeColor="#1A1C1E" android:strokeWidth="0.6"
+        android:pathData="M13,13 m-10.5,0 a10.5,10.5 0 1,0 21.0,0 a10.5,10.5 0 1,0 -21.0,0"/>
+    <!-- Single restrained vermilion seal square -->
+    <path android:fillColor="#B82925"
+        android:pathData="M9.8,9.8 L16.2,9.8 L16.2,16.2 L9.8,16.2 Z"/>
+</vector>

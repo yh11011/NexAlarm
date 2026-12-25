@@ -38,6 +38,13 @@ local.properties
 /alarm_test_*.json
 /scripts/alarm_test_*.csv
 /scripts/alarm_test_*.json
+
+# Promo video workspace generated artifacts & synced binaries
+promo/video/node_modules/
+promo/video/out/
+promo/video/public/assets/
+promo/video/public/fonts/*.ttf
+
 test-results/
 
 # Local signing material and decoded CI files

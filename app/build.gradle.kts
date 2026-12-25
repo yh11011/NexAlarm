@@ -21,8 +21,8 @@ android {
         // Version management: Update both versionCode and versionName together
         // versionCode must be incremented for each release (integer, monotonic increase)
         // versionName should follow Semantic Versioning: MAJOR.MINOR.PATCH[-SUFFIX]
-        versionCode = System.getenv("NEXALARM_VERSION_CODE")?.toIntOrNull() ?: 6
-        versionName = System.getenv("NEXALARM_VERSION_NAME") ?: "1.2.0-beta.3"
+        versionCode = System.getenv("NEXALARM_VERSION_CODE")?.toIntOrNull() ?: 83
+        versionName = System.getenv("NEXALARM_VERSION_NAME") ?: "1.2.0-beta.7"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

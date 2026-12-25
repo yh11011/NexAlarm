@@ -212,4 +212,83 @@ class FocusScheduleEngineTest {
         val restored = FocusSchedule.listFromJsonString(serialized)
         assertEquals(original, restored)
     }
+
+    @Test
+    fun earlyFireWithinGraceWindowAppliesEndBoundaryAndAdvancesToNextDay() {
+        val schedule = FocusSchedule(
+            id = "class",
+            label = "上課",
+            startHour = 8,
+            startMinute = 0,
+            endHour = 16,
+            endMinute = 0,
+            repeatDays = FocusSchedule.WEEKDAYS,
+            isEnabled = true,
+        )
+
+        val expectedEnd = timeOf(2026, 12, 7, 16, 0) // Monday 16:00:00.000
+        val actualEarlyFire = expectedEnd - 20L // Monday 15:59:59.980
+        val effectiveNow = FocusScheduleEngine.effectiveNowForScheduledTrigger(actualEarlyFire, expectedEnd)
+
+        assertEquals(expectedEnd, effectiveNow)
+
+        val resolved = FocusScheduleEngine.resolveEffectiveState(
+            currentManualState = true,
+            lastEvaluatedAtMillis = timeOf(2026, 12, 7, 8, 0),
+            schedules = listOf(schedule),
+            nowMillis = effectiveNow,
+            timeZone = taipei,
+        )
+        assertFalse(resolved)
+
+        val next = FocusScheduleEngine.nextTransitionAfter(listOf(schedule), effectiveNow, taipei)
+        assertNotNull(next)
+        assertEquals(timeOf(2026, 12, 8, 8, 0), next!!.triggerAtMillis)
+        assertTrue(next.targetActive)
+    }
+
+    @Test
+    fun earlyFireOutsideGraceWindowDoesNotPrematurelyTrigger() {
+        val expectedEnd = timeOf(2026, 12, 7, 16, 0)
+        val tenSecondsEarly = expectedEnd - 10_000L
+
+        assertEquals(
+            tenSecondsEarly,
+            FocusScheduleEngine.effectiveNowForScheduledTrigger(tenSecondsEarly, expectedEnd),
+        )
+    }
+
+    @Test
+    fun missedMorningBoundaryRecoveredAtMiddayStillTurnsOffAtFourPm() {
+        val schedule = FocusSchedule(
+            id = "class",
+            label = "上課",
+            startHour = 8,
+            startMinute = 0,
+            endHour = 16,
+            endMinute = 0,
+            repeatDays = FocusSchedule.WEEKDAYS,
+            isEnabled = true,
+        )
+
+        val midday = timeOf(2026, 12, 7, 10, 0)
+        val recoveredAtMidday = FocusScheduleEngine.resolveEffectiveState(
+            currentManualState = false,
+            lastEvaluatedAtMillis = 0L,
+            schedules = listOf(schedule),
+            nowMillis = midday,
+            timeZone = taipei,
+        )
+        assertTrue(recoveredAtMidday)
+
+        val fourPm = timeOf(2026, 12, 7, 16, 0)
+        val atFourPm = FocusScheduleEngine.resolveEffectiveState(
+            currentManualState = recoveredAtMidday,
+            lastEvaluatedAtMillis = midday,
+            schedules = listOf(schedule),
+            nowMillis = fourPm,
+            timeZone = taipei,
+        )
+        assertFalse(atFourPm)
+    }
 }

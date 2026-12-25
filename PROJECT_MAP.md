@@ -29,6 +29,7 @@ NexAlarm is a Kotlin Android alarm application for dependable one-time, recurrin
 | `app/src/test/` | JVM regression tests | Changing domain or state logic |
 | `app/src/androidTest/` | Device and reliability tests | Changing Android runtime behavior |
 | `scripts/publish_local_release.sh` | Self-hosted alarm.nex11.me release packaging | Publishing local signed APKs |
+| `promo/video/` | Remotion 4 programmatic promo video workspace (9:16 & 16:9, 30fps, 120 BPM) | Updating promo scenes, copy, or Lyria cue sheets |
 
 ## Core Flow
 
@@ -53,11 +54,15 @@ NexAlarm is a Kotlin Android alarm application for dependable one-time, recurrin
 
 ## Verification Metadata
 
-- Last map verification: 2026-08-15.
+- Last map verification: 2026-12-22.
 - Verified from: current `README.md`, Gradle version catalog, repository guidelines, and source layout.
 - Runtime state is intentionally not claimed by this map; re-check the connected device for each device task.
 
 ## Recent Release Notes
 
+- 2026-12-22（首頁啟動、條列式設定頁與啟用狀態分組；`1.2.0-beta.7` / `versionCode 83`）：預設啟動頁改為 `home`（`AppNavigation.kt`）；`SettingsScreen.kt` 重構為預設收合的分組條列式清單（鬧鐘可靠性／專注模式支援行內展開預覽、專注快速開關與獨立子頁 `settings/reliability`、`settings/focus_mode`；語言改下拉選單；同步狀態與更新支援展開檢視）；`ScheduleGroupPlanner` 新增 `standaloneAlarms`、`groupAlarms`、`partitionAlarmsByEnabled`、`partitionFoldersByEnabled`，並統一套用於 `HomeScreen`、`AlarmScreen`（單次／多次排除使用者群組鬧鐘）與 `FolderManageScreen` 的「啟用中／未啟用」分組；修正 `website/index.html` `.hero p`／`h2` 行高並簽章發佈 `NexAlarm-v1.2.0-beta.7.apk`。
+- 2026-12-22（Pro 按日期排程與月曆）：Room 升至 v12（新增 `AlarmEntity.scheduledDates` 與 `FolderEntity.autoScheduleMode`、`autoActiveDates` 及 `MIGRATION_11_12`）；實作 Pro 專屬 Google 日曆風格月曆頁（`CalendarScreen` + `CalendarSchedulePlanner` 智慧降噪）並將 Pro 底部導覽收斂為 4 格（`鬧鐘｜日曆｜行程群組｜計時`，免費版維持原貌）；鬧鐘編輯與群組自動排程支援「依星期｜指定日期」互斥切換；同步協議與 MCP 升至 `capabilities=4`（支援多日期 `dates`、31 筆批次、群組日期排班 `set_group_schedule_dates` 與歷史月保留）。
+- 2026-12-22：新增 `promo/video/` Remotion 4 程式化宣傳片專案（與 Gradle 隔離），完成主版 32 秒雙比例（9:16 / 16:9、30fps、120 BPM 靜音版）、繁英雙語設定檔、`lint-copy`/`verify` 自動驗證與 `LYRIA_CUES.md` 配樂節拍提示表。
+- 2026-12-22：Room 升至 v11（新增群組 `autoScheduleEnabled`、`autoActiveDays`、`autoLastEvaluatedAt` 與 `MIGRATION_10_11`），實作 `FolderScheduleEngine`／`FolderScheduleController`／`FolderScheduleReceiver` 星期自動開關與響鈴前雙重防護；修復專注模式提早觸發寬限與排程續約（`FocusModeScheduler`／`FocusScheduleEngine`／`FocusModeReceiver`）；新增「墨韻三境」三套差異化館藏水墨全景主題（`pack_ink_song`、`pack_ink_night`、`pack_ink_gallery`）；版本升為 `1.2.0-beta.6`（`versionCode 82`）。
 - 2026-12-10：啟用 alarm.nex11.me/downloads/ 正式簽章 APK 直接分發與 `scripts/publish_local_release.sh`，`UpdatePolicy` 支援本站下載來源並更新線上下載頁與 3 步安裝引導。
 - 2026-12-08：Room 升至 v10（新增資料夾跨裝置同步欄位與 `MIGRATION_9_10`），支援 MCP 複合／群組指令（`capabilities=3`）與群組總開關排程連動；版本升為 1.2.0-beta.1（versionCode 4）。

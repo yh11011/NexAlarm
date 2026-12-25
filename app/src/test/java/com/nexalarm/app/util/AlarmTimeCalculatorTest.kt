@@ -30,4 +30,37 @@ class AlarmTimeCalculatorTest {
         assertEquals(Instant.parse("2026-03-08T07:30:00Z").toEpochMilli(), AlarmTimeCalculator.nextTrigger(AlarmEntity(hour=2,minute=30,scheduledDate="2026-03-08"), Instant.EPOCH, zone))
         assertEquals(Instant.parse("2026-11-01T05:30:00Z").toEpochMilli(), AlarmTimeCalculator.nextTrigger(AlarmEntity(hour=1,minute=30,scheduledDate="2026-11-01"), Instant.EPOCH, zone))
     }
+
+    @Test fun multiDateAlarmAdvancesToNextFutureDateAndDetectsCompletion() {
+        val zone = ZoneId.of("UTC")
+        val alarm = AlarmEntity(
+            hour = 8,
+            minute = 30,
+            scheduledDates = listOf("2030-05-05", "2030-05-01", "2030-05-03", "2030-05-01"),
+        )
+        // Before first date -> picks 2030-05-01
+        val beforeFirst = Instant.parse("2030-05-01T07:00:00Z")
+        assertEquals(
+            Instant.parse("2030-05-01T08:30:00Z").toEpochMilli(),
+            AlarmTimeCalculator.nextTrigger(alarm, beforeFirst, zone),
+        )
+        assertEquals(java.time.LocalDate.of(2030, 5, 1), AlarmTimeCalculator.nextScheduledDate(alarm, beforeFirst, zone))
+
+        // After first date -> advances to 2030-05-03
+        val afterFirst = Instant.parse("2030-05-01T09:00:00Z")
+        assertEquals(
+            Instant.parse("2030-05-03T08:30:00Z").toEpochMilli(),
+            AlarmTimeCalculator.nextTrigger(alarm, afterFirst, zone),
+        )
+        assertTrue(AlarmTimeCalculator.hasFutureTrigger(alarm, afterFirst, zone))
+
+        // After final date -> no future trigger, returns last date epoch (< now)
+        val afterLast = Instant.parse("2030-05-06T00:00:00Z")
+        assertFalse(AlarmTimeCalculator.hasFutureTrigger(alarm, afterLast, zone))
+        assertNull(AlarmTimeCalculator.nextScheduledDate(alarm, afterLast, zone))
+        assertEquals(
+            Instant.parse("2030-05-05T08:30:00Z").toEpochMilli(),
+            AlarmTimeCalculator.nextTrigger(alarm, afterLast, zone),
+        )
+    }
 }

@@ -236,7 +236,7 @@ fun AlarmRingingScreen(
                 color = palette.textPrimary,
                 letterSpacing = (themePack.typography.clockLetterSpacingSp * 2f).sp,
                 style = LocalTextStyle.current.copy(
-                    fontFeatureSettings = "tnum",
+                    fontFeatureSettings = "lnum, tnum",
                     shadow = heroTextShadow
                 )
             )

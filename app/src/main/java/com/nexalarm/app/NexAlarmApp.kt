@@ -78,6 +78,9 @@ class NexAlarmApp : Application() {
         // 同步專注模式自動排程並註冊下一次切換時間
         com.nexalarm.app.util.FocusModeScheduler.syncAndSchedule(this)
 
+        // 同步行程群組星期自動排程並註冊下一次午夜切換時間
+        com.nexalarm.app.util.FolderScheduleController.syncAndScheduleAsync(this)
+
         // Android 15+ can use generated RemoteViews in the system widget picker.
         WidgetPreviewPublisher.publishAll(this)
 

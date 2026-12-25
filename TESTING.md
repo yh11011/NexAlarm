@@ -1,41 +1,41 @@
-# NexAlarm reliability testing
+# NexAlarm 可靠度測試
 
-NexAlarm contains 14 instrumented scenario methods in `AlarmReliabilityTest.kt`. They require Android system behavior and are not part of the standard JVM-only CI run. Their existence does not mean they currently pass.
+NexAlarm 在 `AlarmReliabilityTest.kt` 中定義了 14 個儀表化測試情境方法。這些測試依賴真實 Android 系統行為，不包含在標準的純 JVM CI 流程中；測試程式存在並不代表目前全數通過。
 
-## Scenario inventory
+## 情境清單
 
-| # | Scenario | Main observation |
+| # | 情境 | 主要觀察指標 |
 |---:|---|---|
-| 1 | Screen on | Baseline delivery |
-| 2 | Screen off | Delivery while display sleeps |
-| 3 | Device locked | Locked-screen/full-screen behavior |
-| 4 | Synthetic Doze | Idle-mode behavior; physical device preferred |
-| 5 | Rapid successive alarms | PendingIntent collisions/overlap |
-| 6 | Process killed | AlarmManager delivery after process removal |
-| 7 | kill-9 | Abnormal process termination |
-| 8 | Alarm queue | Scheduled entry visible through system inspection |
-| 9 | DND | Alarm audio behavior under Do Not Disturb |
-| 10 | Battery Saver | Delivery timing under power saving |
-| 11 | Vibration only | No unintended audio |
-| 12 | Simultaneous alarms | Concurrent trigger behavior |
-| 13 | Long standby | Delivery after extended idle |
-| 14 | Silent mode | Alarm stream behavior under silent ringer mode |
+| 1 | 螢幕開啟（Screen on） | 基準觸發表現 |
+| 2 | 螢幕關閉（Screen off） | 螢幕休眠時的觸發 |
+| 3 | 裝置鎖定（Device locked） | 鎖定畫面／全螢幕通知行為 |
+| 4 | 模擬 Doze（Synthetic Doze） | 閒置模式行為；優先於實機驗證 |
+| 5 | 快速連續鬧鐘 | `PendingIntent` 碰撞／重疊檢查 |
+| 6 | 程序被殺（Process killed） | 程序遭系統回收後的 `AlarmManager` 觸發 |
+| 7 | `kill-9` | 異常強制終止程序 |
+| 8 | 鬧鐘佇列（Alarm queue） | 透過系統檢視確認排程項目存在 |
+| 9 | 勿擾模式（DND） | 勿擾狀態下的鬧鐘音訊行為 |
+| 10 | 省電模式（Battery Saver） | 省電模式下的觸發時機 |
+| 11 | 僅震動模式 | 確認不會誤播音效 |
+| 12 | 同時鬧鐘 | 並發觸發行為 |
+| 13 | 長時間待機 | 長時間閒置後的觸發 |
+| 14 | 靜音模式 | 鈴聲靜音下的鬧鐘音訊串流行為 |
 
-## Observation levels and failure classes
+## 觀察等級與失敗分類
 
-- **Level 0:** receiver observed.
-- **Level 1:** foreground service and sound/vibration path observed.
-- **Level 2:** delay ≤ 3 seconds, service alive ≥ 5 seconds, no crash, usable volume, and notification/full-screen evidence.
-- **F1:** no receiver trigger; **F2:** delay > 10 seconds; **F3:** trigger without expected sound; **F4:** immediate crash; **F5:** 3–10 second system delay.
+- **Level 0**：觀察到 receiver 觸發。
+- **Level 1**：觀察到前景服務與音效／震動路徑執行。
+- **Level 2**：延遲 ≤ 3 秒、服務存活 ≥ 5 秒、無崩潰、音量可用，並具備通知／全螢幕實證。
+- **F1**：未觸發 receiver；**F2**：延遲 > 10 秒；**F3**：觸發但無預期音效；**F4**：立即崩潰；**F5**：3–10 秒系統延遲。
 
-Some scenarios change screen, DND, ringer, or power state. Review the test code and use a dedicated device; verify cleanup manually.
+部分情境會更動螢幕、勿擾、鈴聲或省電狀態，請先檢視測試程式並使用專用測試裝置，結束後手動確認狀態已還原。
 
-> **WARNING — Personal Device & User Data Protection:**
-> Never run `connectedDebugAndroidTest` (or `adb uninstall` / `pm clear` / destructive scripts under `scripts/test/`) on a user's personal physical phone. On a phone with real user data, **only in-place APK updates (`./gradlew :app:installDebug` or `adb install -r`) are permitted**, and existing alarms, groups, databases, and `shared_prefs` must never be modified or cleared. Run `connectedDebugAndroidTest` strictly on an Android Emulator or a dedicated empty test device.
+> **警告 — 個人裝置與使用者資料保護：**
+> 嚴禁在個人實體手機上執行 `connectedDebugAndroidTest`（或 `adb uninstall`、`pm clear`、`scripts/test/` 下的破壞性腳本）。在含有真實使用者資料的手機上，**僅允許原地覆蓋更新 APK（`./gradlew :app:installDebug` 或 `adb install -r`）**，嚴禁修改或清空既有鬧鐘、群組、資料庫與 `shared_prefs`。`connectedDebugAndroidTest` 僅限於 Android 模擬器或專用空白測試機執行。
 
-## Commands
+## 指令
 
-Local checks that do not need a device:
+不需裝置的本地檢查：
 
 ```bash
 ./gradlew lintDebug
@@ -43,22 +43,22 @@ Local checks that do not need a device:
 ./gradlew assembleDebug
 ```
 
-All instrumented tests on a connected device/emulator:
+於已連線的模擬器／專用測試機執行全部儀表化測試：
 
 ```bash
 adb devices
 ./gradlew connectedDebugAndroidTest
 ```
 
-One scenario:
+執行單一情境：
 
 ```bash
 ./gradlew connectedDebugAndroidTest \
   -Pandroid.testInstrumentationRunnerArguments.class=com.nexalarm.app.test.AlarmReliabilityTest#test09_DoNotDisturbMode
 ```
 
-Doze and OEM battery behavior should be validated on physical hardware. Record commit SHA, app version, Android build, device/OEM, exact-alarm access, battery optimization, scenario, raw timestamps, and pass/fail classification.
+Doze 與各家 OEM 省電行為應於實體硬體驗證。紀錄時請一併保存 commit SHA、App 版本、Android build、裝置／OEM、精準鬧鐘權限狀態、電池最佳化設定、情境名稱、原始時間戳與通過／失敗分類。
 
-## Existing evidence
+## 既有實證
 
-[Archived March 2026 results](docs/testing/results/README.md) include early triggers and false rings. They are useful regression evidence but are not a clean current-suite pass. Do not quote their `ring_success_rate` field as overall reliability.
+[2026 年 3 月封存測試結果](docs/testing/results/README.md) 包含提早觸發與誤響案例，適合作為回歸證據，但並非目前版本的全數通過證明。請勿將其中的 `ring_success_rate` 欄位引述為整體可靠度。

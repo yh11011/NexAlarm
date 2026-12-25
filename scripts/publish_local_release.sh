@@ -36,7 +36,7 @@ if [[ -z "${JAVA_HOME:-}" || ! -x "${JAVA_HOME}/bin/javac" ]]; then
 fi
 
 if [[ -z "${ANDROID_HOME:-}" ]]; then
-  for candidate in "/home/ubuntu/android-sdk" "$HOME/android-sdk" "/tmp/nexalarm-android-sdk"; do
+  for candidate in "$HOME/.local/share/android-sdk" "/home/ubuntu/android-sdk" "$HOME/android-sdk" "/tmp/nexalarm-android-sdk"; do
     if [[ -d "$candidate/platforms" ]]; then
       export ANDROID_HOME="$candidate"
       break

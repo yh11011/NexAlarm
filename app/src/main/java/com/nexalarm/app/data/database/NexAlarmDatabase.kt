@@ -10,13 +10,14 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.nexalarm.app.data.model.AlarmEntity
 import com.nexalarm.app.data.model.FolderEntity
 import com.nexalarm.app.data.model.RepeatDaysConverter
+import com.nexalarm.app.data.model.StringListConverter
 
 @Database(
     entities = [AlarmEntity::class, FolderEntity::class],
-    version = 10,
+    version = 12,
     exportSchema = true
 )
-@TypeConverters(RepeatDaysConverter::class)
+@TypeConverters(RepeatDaysConverter::class, StringListConverter::class)
 abstract class NexAlarmDatabase : RoomDatabase() {
 
     abstract fun alarmDao(): AlarmDao
@@ -106,6 +107,29 @@ abstract class NexAlarmDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE folders ADD COLUMN autoScheduleEnabled INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE folders ADD COLUMN autoActiveDays TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE folders ADD COLUMN autoLastEvaluatedAt INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        internal val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE alarms ADD COLUMN scheduledDates TEXT NOT NULL DEFAULT ''")
+                db.execSQL(
+                    """
+                    UPDATE alarms
+                    SET scheduledDates = scheduledDate
+                    WHERE scheduledDate IS NOT NULL AND scheduledDate != ''
+                    """.trimIndent()
+                )
+                db.execSQL("ALTER TABLE folders ADD COLUMN autoScheduleMode TEXT NOT NULL DEFAULT 'weekdays'")
+                db.execSQL("ALTER TABLE folders ADD COLUMN autoActiveDates TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         private val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 // 新增軟刪除欄位：0=正常，1=待同步刪除
@@ -140,7 +164,7 @@ abstract class NexAlarmDatabase : RoomDatabase() {
                     NexAlarmDatabase::class.java,
                     "nexalarm_database"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
                     .addCallback(PrepopulateCallback())
                     .build()
                 INSTANCE = instance
@@ -155,10 +179,10 @@ abstract class NexAlarmDatabase : RoomDatabase() {
             // Use raw SQL to avoid race condition with INSTANCE being null
             val now = System.currentTimeMillis()
             db.execSQL(
-                "INSERT INTO folders (name, isEnabled, color, isSystem, emoji, clientId, updatedAt, is_deleted) VALUES ('單次鬧鐘', 1, '#4CAF50', 1, '🔔', 'system-single', $now, 0)"
+                "INSERT INTO folders (name, isEnabled, color, isSystem, emoji, clientId, updatedAt, is_deleted, autoScheduleEnabled, autoActiveDays, autoLastEvaluatedAt, autoScheduleMode, autoActiveDates) VALUES ('單次鬧鐘', 1, '#4CAF50', 1, '🔔', 'system-single', $now, 0, 0, '', 0, 'weekdays', '')"
             )
             db.execSQL(
-                "INSERT INTO folders (name, isEnabled, color, isSystem, emoji, clientId, updatedAt, is_deleted) VALUES ('重複鬧鐘', 1, '#FF9800', 1, '↻', 'system-repeat', $now, 0)"
+                "INSERT INTO folders (name, isEnabled, color, isSystem, emoji, clientId, updatedAt, is_deleted, autoScheduleEnabled, autoActiveDays, autoLastEvaluatedAt, autoScheduleMode, autoActiveDates) VALUES ('重複鬧鐘', 1, '#FF9800', 1, '↻', 'system-repeat', $now, 0, 0, '', 0, 'weekdays', '')"
             )
         }
     }

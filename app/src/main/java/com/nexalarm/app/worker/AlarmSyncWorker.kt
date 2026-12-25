@@ -18,6 +18,8 @@ class AlarmSyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
     override suspend fun doWork(): Result = AiDeviceRepository.syncMutex.withLock {
         val settings = SettingsManager(applicationContext)
         try {
+            runCatching { com.nexalarm.app.util.FocusModeScheduler.syncAndSchedule(applicationContext) }
+            runCatching { com.nexalarm.app.util.FolderScheduleController.syncAndSchedule(applicationContext) }
             settings.flushDeviceUnregistrations()
             val token = settings.authToken ?: return@withLock Result.success()
             SyncDiagnostics.save(applicationContext, "syncing")

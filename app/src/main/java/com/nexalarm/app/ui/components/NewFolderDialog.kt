@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,17 +20,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nexalarm.app.ui.theme.*
+import com.nexalarm.app.util.FolderScheduleEngine
 
 @Composable
 fun NewFolderDialog(
     visible: Boolean,
     onDismiss: () -> Unit,
-    onConfirm: (name: String, emoji: String) -> Unit
+    onConfirm: (name: String, emoji: String, autoScheduleEnabled: Boolean, autoActiveDays: List<Int>) -> Unit
 ) {
     if (!visible) return
 
     var name by remember { mutableStateOf("") }
     var selectedIconId by remember { mutableStateOf("briefcase") }
+    var autoScheduleEnabled by remember { mutableStateOf(false) }
+    var autoActiveDays by remember { mutableStateOf(FolderScheduleEngine.WEEKDAYS) }
+    val canConfirm = name.isNotBlank() && (!autoScheduleEnabled || autoActiveDays.isNotEmpty())
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -43,7 +49,10 @@ fun NewFolderDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -104,16 +113,59 @@ fun NewFolderDialog(
                         }
                     }
                 }
+
+                HorizontalDivider(color = DarkBorder.copy(alpha = 0.45f))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { autoScheduleEnabled = !autoScheduleEnabled },
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                        Text(
+                            text = S.folderAutoSchedule,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = TextPrimary,
+                        )
+                        Text(
+                            text = S.folderAutoScheduleDesc,
+                            fontSize = 11.sp,
+                            color = TextSecondary,
+                        )
+                    }
+                    NexToggle(
+                        checked = autoScheduleEnabled,
+                        onCheckedChange = { autoScheduleEnabled = it },
+                    )
+                }
+
+                if (autoScheduleEnabled) {
+                    FolderWeekdaySelector(
+                        selectedDays = autoActiveDays,
+                        onSelectedDaysChange = { autoActiveDays = it },
+                    )
+                    if (autoActiveDays.isEmpty()) {
+                        Text(
+                            text = S.folderAutoScheduleSelectDayError,
+                            fontSize = 12.sp,
+                            color = DangerRed,
+                        )
+                    }
+                }
             }
         },
         confirmButton = {
             Button(
                 onClick = {
-                    if (name.isNotBlank()) {
-                        onConfirm(name.trim(), selectedIconId)
+                    if (canConfirm) {
+                        val days = if (autoScheduleEnabled) FolderScheduleEngine.normalizeDays(autoActiveDays) else emptyList()
+                        onConfirm(name.trim(), selectedIconId, autoScheduleEnabled, days)
                     }
                 },
-                enabled = name.isNotBlank(),
+                enabled = canConfirm,
                 shape = RoundedCornerShape(NexCornerRadius.control),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = PrimaryBlue,

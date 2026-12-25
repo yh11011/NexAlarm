@@ -11,10 +11,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Alarm
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.HourglassBottom
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.material.icons.outlined.Timer
@@ -44,9 +46,20 @@ enum class BottomTab(
     val route: String
 ) {
     ALARM(Icons.Filled.Alarm, Icons.Outlined.Alarm, "alarm"),
+    CALENDAR(Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth, "calendar"),
     FOLDERS(Icons.Filled.Folder, Icons.Outlined.Folder, "folders"),
     STOPWATCH(Icons.Filled.Timer, Icons.Outlined.Timer, "stopwatch"),
-    TIMER(Icons.Filled.HourglassBottom, Icons.Outlined.HourglassEmpty, "timer")
+    TIMER(Icons.Filled.HourglassBottom, Icons.Outlined.HourglassEmpty, "timer"),
+    TIME_TOOLS(Icons.Filled.Timer, Icons.Outlined.Timer, "time_tools");
+
+    companion object {
+        fun tabsFor(isPremium: Boolean): List<BottomTab> =
+            if (isPremium) {
+                listOf(ALARM, CALENDAR, FOLDERS, TIME_TOOLS)
+            } else {
+                listOf(ALARM, FOLDERS, STOPWATCH, TIMER)
+            }
+    }
 }
 
 /**
@@ -101,15 +114,19 @@ fun PagerBottomBar(
                 )
                 val label = when (tab) {
                     BottomTab.ALARM -> S.alarm
+                    BottomTab.CALENDAR -> S.calendar
                     BottomTab.FOLDERS -> S.folders
                     BottomTab.STOPWATCH -> S.stopwatch
                     BottomTab.TIMER -> S.timer
+                    BottomTab.TIME_TOOLS -> S.timeTools
                 }
                 val tabIcons = when (tab) {
                     BottomTab.ALARM -> iconPack.navAlarm
+                    BottomTab.CALENDAR -> iconPack.navCalendar
                     BottomTab.FOLDERS -> iconPack.navFolders
                     BottomTab.STOPWATCH -> iconPack.navStopwatch
                     BottomTab.TIMER -> iconPack.navTimer
+                    BottomTab.TIME_TOOLS -> iconPack.navTimer
                 }
                 val iconAsset = if (selected) tabIcons.selected else tabIcons.unselected
 

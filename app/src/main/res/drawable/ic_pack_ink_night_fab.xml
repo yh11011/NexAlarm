@@ -1,0 +1,9 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="26dp"
+    android:height="26dp"
+    android:viewportWidth="26"
+    android:viewportHeight="26">
+    <!-- Delicate four-point moon-flare starlight cross -->
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M13,3.5 C13.5,9.0 17.0,12.5 22.5,13 C17.0,13.5 13.5,17.0 13,22.5 C12.5,17.0 9.0,13.5 3.5,13 C9.0,12.5 12.5,9.0 13,3.5 Z"/>
+</vector>

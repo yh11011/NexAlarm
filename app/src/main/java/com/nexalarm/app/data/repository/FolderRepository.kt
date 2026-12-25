@@ -29,5 +29,32 @@ class FolderRepository(private val folderDao: FolderDao) {
     suspend fun setEnabled(id: Long, enabled: Boolean, updatedAt: Long = System.currentTimeMillis()) =
         folderDao.setEnabled(id, enabled, updatedAt)
 
+    suspend fun setEnabledWithAutoEval(
+        id: Long,
+        enabled: Boolean,
+        updatedAt: Long,
+        autoLastEvaluatedAt: Long,
+    ) = folderDao.setEnabledWithAutoEval(id, enabled, updatedAt, autoLastEvaluatedAt)
+
+    suspend fun updateAutoSchedule(
+        id: Long,
+        autoScheduleEnabled: Boolean,
+        autoScheduleMode: String,
+        autoActiveDays: List<Int>,
+        autoActiveDates: List<String>,
+        isEnabled: Boolean,
+        updatedAt: Long,
+        autoLastEvaluatedAt: Long,
+    ) = folderDao.updateAutoSchedule(
+        id = id,
+        autoScheduleEnabled = autoScheduleEnabled,
+        autoScheduleMode = autoScheduleMode,
+        autoActiveDays = autoActiveDays,
+        autoActiveDates = autoActiveDates,
+        isEnabled = isEnabled,
+        updatedAt = updatedAt,
+        autoLastEvaluatedAt = autoLastEvaluatedAt,
+    )
+
     suspend fun getUserFolderCount(): Int = folderDao.getUserFolderCount()
 }

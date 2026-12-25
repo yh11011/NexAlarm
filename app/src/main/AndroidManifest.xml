@@ -160,6 +160,16 @@
             </intent-filter>
         </receiver>
 
+        <!-- 行程群組星期自動排程切換接收器 -->
+        <receiver
+            android:name=".receiver.FolderScheduleReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.nexalarm.app.FOLDER_SCHEDULE_TRANSITION" />
+            </intent-filter>
+        </receiver>
+
         <!-- 開機自動啟動接收器 -->
         <receiver
             android:name=".receiver.BootReceiver"

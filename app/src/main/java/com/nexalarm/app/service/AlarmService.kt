@@ -411,7 +411,7 @@ class AlarmService : Service() {
     private fun applyCurrentMeetingMode() {
         serviceScope?.launch {
             if (!isRinging) return@launch
-            val meetingModeActive = SettingsManager(this@AlarmService).isMeetingMode
+            val meetingModeActive = com.nexalarm.app.util.FocusModeScheduler.syncIfNeeded(this@AlarmService)
             if (meetingModeActive) {
                 stopAlarm()
                 android.util.Log.d("AlarmService", "Silenced active alarm due to Meeting Mode toggle")

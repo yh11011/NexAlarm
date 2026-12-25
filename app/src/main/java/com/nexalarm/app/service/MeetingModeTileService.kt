@@ -15,7 +15,7 @@ class MeetingModeTileService : TileService() {
 
     override fun onStartListening() {
         super.onStartListening()
-        FocusModeScheduler.syncIfNeeded(applicationContext)
+        FocusModeScheduler.syncAndSchedule(applicationContext)
         updateTile()
     }
 

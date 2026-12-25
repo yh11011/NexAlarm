@@ -1,18 +1,18 @@
-# Contributing to NexAlarm
+# 參與 NexAlarm 開發（Contributing）
 
-Thanks for helping improve NexAlarm. Prefer a focused issue or pull request with evidence over a broad rewrite.
+感謝你協助改進 NexAlarm。相較於大範圍重寫，我們更歡迎範圍集中且附有實證的 issue 或 pull request。
 
-## Before opening a pull request
+## 開啟 Pull Request 前
 
-1. Describe the Android version, device/OEM, and exact-alarm/battery state for reliability changes.
-2. Keep public claims tied to source, CI output, or an attached device result.
-3. Never commit keystores, passwords, API tokens, private service credentials, or user alarm data.
-4. Run:
+1. 若變更涉及可靠度，請說明測試時的 Android 版本、裝置／OEM 型號，以及精準鬧鐘／省電模式狀態。
+2. 所有公開宣稱都必須對應到原始碼、CI 輸出或附上的裝置實測結果。
+3. 嚴禁提交 keystore、密碼、API token、私人服務憑證或使用者鬧鐘資料。
+4. 執行以下檢查：
 
    ```bash
    ./gradlew lintDebug testDebugUnitTest assembleDebug
    ```
 
-5. For alarm delivery changes, run the relevant instrumented scenario on a device when possible and state what was not run.
+5. 凡涉及鬧鐘觸發流程的改動，請盡可能在實機／模擬器上執行相關儀表化測試情境，並明確列出未測項目。
 
-Use imperative commit subjects and explain behavioral tradeoffs in the PR. AI-assisted contributions are welcome, but the contributor remains responsible for reviewing and verifying the result.
+Commit 主旨請使用祈使語氣，並在 PR 中說明行為取捨。歡迎使用 AI 輔助開發，但貢獻者仍須親自審查並驗證最終結果。

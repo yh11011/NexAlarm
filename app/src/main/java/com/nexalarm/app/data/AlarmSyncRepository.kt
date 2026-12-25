@@ -68,15 +68,23 @@ object AlarmSyncRepository {
                 })
             }
 
-            val batches = SyncBatchPolicy.group(List(alarmsArray.length()) { alarmsArray.getJSONObject(it).toString() })
+            val folderItems = List(foldersArray.length()) { foldersArray.getJSONObject(it).toString() }
+            val folderBatches = if (folderItems.isEmpty()) emptyList() else SyncBatchPolicy.group(folderItems)
             var response: ApiClient.Response? = null
-            for ((index, batch) in batches.withIndex()) {
+            for (folderBatch in folderBatches) {
+                val body = JSONObject()
+                    .put("alarms", JSONArray())
+                    .put("folders", JSONArray(folderBatch.map { JSONObject(it) }))
+                    .put("capabilities", 4)
+                response = ApiClient.post(SYNC_URL, body, token)
+                if (response.code !in 200..299) throw Exception("HTTP ${response.code}")
+            }
+
+            val batches = SyncBatchPolicy.group(List(alarmsArray.length()) { alarmsArray.getJSONObject(it).toString() })
+            for (batch in batches) {
                 val body = JSONObject()
                     .put("alarms", JSONArray(batch.map { JSONObject(it) }))
-                    .put("capabilities", 3)
-                if (index == 0) {
-                    body.put("folders", foldersArray)
-                }
+                    .put("capabilities", 4)
                 response = ApiClient.post(SYNC_URL, body, token)
                 if (response.code !in 200..299) throw Exception("HTTP ${response.code}")
             }
@@ -116,11 +124,52 @@ object AlarmSyncRepository {
         put("emoji",     folder.emoji)
         put("color",     folder.color)
         put("isEnabled", folder.isEnabled)
+        put("autoScheduleEnabled", folder.autoScheduleEnabled)
+        put("autoScheduleMode", com.nexalarm.app.util.FolderScheduleEngine.normalizeMode(folder.autoScheduleMode))
+        put("autoActiveDays", JSONArray(folder.autoActiveDays))
+        put("autoActiveDates", JSONArray(com.nexalarm.app.util.FolderScheduleEngine.normalizeDates(folder.autoActiveDates)))
     }
 
     /** 從伺服器 JSON 還原 FolderEntity（保留本地 id） */
-    fun jsonToFolder(json: JSONObject, clientId: String, updatedAt: Long, localId: Long = 0): FolderEntity =
-        FolderEntity(
+    fun jsonToFolder(
+        json: JSONObject,
+        clientId: String,
+        updatedAt: Long,
+        localId: Long = 0,
+        existingLocal: FolderEntity? = null,
+    ): FolderEntity {
+        val autoScheduleEnabled = if (json.has("autoScheduleEnabled")) {
+            json.optBoolean("autoScheduleEnabled", false)
+        } else {
+            existingLocal?.autoScheduleEnabled ?: false
+        }
+        val autoScheduleMode = if (json.has("autoScheduleMode")) {
+            com.nexalarm.app.util.FolderScheduleEngine.normalizeMode(json.optString("autoScheduleMode"))
+        } else {
+            existingLocal?.autoScheduleMode ?: com.nexalarm.app.util.FolderScheduleEngine.MODE_WEEKDAYS
+        }
+        val autoActiveDays = if (json.has("autoActiveDays")) {
+            val arr = json.optJSONArray("autoActiveDays")
+            if (arr != null) {
+                (0 until arr.length()).map { arr.getInt(it) }.filter { it in 1..7 }.distinct().sorted()
+            } else {
+                emptyList()
+            }
+        } else {
+            existingLocal?.autoActiveDays ?: emptyList()
+        }
+        val autoActiveDates = if (json.has("autoActiveDates")) {
+            val arr = json.optJSONArray("autoActiveDates")
+            if (arr != null) {
+                val raw = (0 until arr.length()).mapNotNull { i -> arr.optString(i).takeIf { it.isNotBlank() } }
+                com.nexalarm.app.util.FolderScheduleEngine.normalizeDates(raw)
+            } else {
+                emptyList()
+            }
+        } else {
+            existingLocal?.autoActiveDates ?: emptyList()
+        }
+        return FolderEntity(
             id        = localId,
             name      = json.optString("name", "群組").ifBlank { "群組" },
             isEnabled = json.optBoolean("isEnabled", true),
@@ -129,12 +178,20 @@ object AlarmSyncRepository {
             emoji     = json.optString("emoji", "📁").ifBlank { "📁" },
             clientId  = clientId,
             updatedAt = updatedAt,
-            isDeleted = false
+            isDeleted = false,
+            autoScheduleEnabled = autoScheduleEnabled,
+            autoScheduleMode = autoScheduleMode,
+            autoActiveDays = autoActiveDays,
+            autoActiveDates = autoActiveDates,
+            autoLastEvaluatedAt = existingLocal?.autoLastEvaluatedAt ?: 0L,
         )
+    }
 
     /** 將 AlarmEntity 轉為 JSON（同步到伺服器的格式） */
     fun alarmToJson(alarm: AlarmEntity): JSONObject = JSONObject().apply {
-        put("scheduledDate", alarm.scheduledDate ?: JSONObject.NULL)
+        val dates = alarm.effectiveScheduledDates()
+        put("scheduledDate", alarm.scheduledDate ?: dates.firstOrNull() ?: JSONObject.NULL)
+        put("scheduledDates", JSONArray(dates))
         put("timePolicy", alarm.timePolicy)
         put("ringtoneUri", alarm.ringtoneUri)
         put("title",            alarm.title)
@@ -147,7 +204,6 @@ object AlarmSyncRepository {
         put("folderClientId",   alarm.folderClientId ?: JSONObject.NULL)
         put("vibrateOnly",      alarm.vibrateOnly)
         put("volume",           alarm.volume)
-        put("ringtoneUri",      alarm.ringtoneUri)
         put("snoozeDelay",      alarm.snoozeDelay)
         put("maxSnoozeCount",   alarm.maxSnoozeCount)
         put("keepAfterRinging", alarm.keepAfterRinging)
@@ -169,19 +225,29 @@ object AlarmSyncRepository {
         } else emptyList()
         val folderClientId = if (json.isNull("folderClientId")) null else json.optString("folderClientId").takeIf { it.isNotBlank() }
         val fallbackFolderId = if (json.isNull("folderId")) null else json.optLong("folderId").takeIf { it > 0L }
+        val singleDate = if (json.isNull("scheduledDate")) null else json.optString("scheduledDate").takeIf { it.isNotBlank() }
+        val datesArr = json.optJSONArray("scheduledDates")
+        val parsedDates = if (datesArr != null) {
+            val raw = (0 until datesArr.length()).mapNotNull { i -> datesArr.optString(i).takeIf { it.isNotBlank() } }
+            com.nexalarm.app.util.AlarmTimeCalculator.normalizeDates(raw)
+        } else {
+            com.nexalarm.app.util.AlarmTimeCalculator.normalizeDates(listOfNotNull(singleDate))
+        }
+        val effectiveSingleDate = singleDate ?: parsedDates.firstOrNull()
 
         return AlarmEntity(
             id              = localId,
-            scheduledDate = if (json.isNull("scheduledDate")) null else json.optString("scheduledDate").takeIf { it.isNotBlank() },
-            timePolicy = json.optString("timePolicy", "device_local"),
+            scheduledDate   = effectiveSingleDate,
+            scheduledDates  = parsedDates,
+            timePolicy      = json.optString("timePolicy", "device_local"),
             clientId        = clientId,
             updatedAt       = updatedAt,
             title           = json.optString("title", ""),
             hour            = json.optInt("hour", 0),
             minute          = json.optInt("minute", 0),
             isEnabled       = json.optBoolean("isEnabled", true),
-            isRecurring     = json.optBoolean("isRecurring", repeatDays.isNotEmpty()),
-            repeatDays      = repeatDays,
+            isRecurring     = if (parsedDates.isNotEmpty()) false else json.optBoolean("isRecurring", repeatDays.isNotEmpty()),
+            repeatDays      = if (parsedDates.isNotEmpty()) emptyList() else repeatDays,
             folderId        = if (folderClientId != null) resolvedFolderId else (resolvedFolderId ?: fallbackFolderId),
             folderClientId  = folderClientId,
             vibrateOnly     = json.optBoolean("vibrateOnly", false),

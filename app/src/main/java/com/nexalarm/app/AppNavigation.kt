@@ -36,6 +36,7 @@ import com.nexalarm.app.ui.components.BottomTab
 import com.nexalarm.app.ui.components.NexThemedFab
 import com.nexalarm.app.ui.components.PagerBottomBar
 import com.nexalarm.app.ui.components.settings.NexThemeGallerySheet
+import com.nexalarm.app.ui.components.settings.ThemeGalleryScreen
 import com.nexalarm.app.ui.screens.*
 import com.nexalarm.app.ui.theme.*
 import com.nexalarm.app.util.AppSettingsProvider
@@ -55,18 +56,34 @@ private data class DrawerNavItem(
     val tabIndex: Int? = null
 )
 
-private fun primaryDrawerItems(icons: CustomIconPackSpec): List<DrawerNavItem> = listOf(
-    DrawerNavItem(
-        S.home,
-        ThemeIconAsset(ThemeImageSource.Vector(Icons.Default.Home)),
-        ThemeIconAsset(ThemeImageSource.Vector(Icons.Default.Home)),
-        "home",
-    ),
-    DrawerNavItem(S.alarm, icons.navAlarm.selected, icons.navAlarm.unselected, "tabs", 0),
-    DrawerNavItem(S.folders, icons.navFolders.selected, icons.navFolders.unselected, "tabs", 1),
-    DrawerNavItem(S.stopwatch, icons.navStopwatch.selected, icons.navStopwatch.unselected, "tabs", 2),
-    DrawerNavItem(S.timer, icons.navTimer.selected, icons.navTimer.unselected, "tabs", 3),
-)
+private fun primaryDrawerItems(icons: CustomIconPackSpec, isPremium: Boolean): List<DrawerNavItem> =
+    if (isPremium) {
+        listOf(
+            DrawerNavItem(
+                S.home,
+                ThemeIconAsset(ThemeImageSource.Vector(Icons.Default.Home)),
+                ThemeIconAsset(ThemeImageSource.Vector(Icons.Default.Home)),
+                "home",
+            ),
+            DrawerNavItem(S.alarm, icons.navAlarm.selected, icons.navAlarm.unselected, "tabs", 0),
+            DrawerNavItem(S.calendar, icons.navCalendar.selected, icons.navCalendar.unselected, "tabs", 1),
+            DrawerNavItem(S.folders, icons.navFolders.selected, icons.navFolders.unselected, "tabs", 2),
+            DrawerNavItem(S.timeTools, icons.navTimer.selected, icons.navTimer.unselected, "tabs", 3),
+        )
+    } else {
+        listOf(
+            DrawerNavItem(
+                S.home,
+                ThemeIconAsset(ThemeImageSource.Vector(Icons.Default.Home)),
+                ThemeIconAsset(ThemeImageSource.Vector(Icons.Default.Home)),
+                "home",
+            ),
+            DrawerNavItem(S.alarm, icons.navAlarm.selected, icons.navAlarm.unselected, "tabs", 0),
+            DrawerNavItem(S.folders, icons.navFolders.selected, icons.navFolders.unselected, "tabs", 1),
+            DrawerNavItem(S.stopwatch, icons.navStopwatch.selected, icons.navStopwatch.unselected, "tabs", 2),
+            DrawerNavItem(S.timer, icons.navTimer.selected, icons.navTimer.unselected, "tabs", 3),
+        )
+    }
 
 private fun secondaryDrawerItems(icons: CustomIconPackSpec): List<DrawerNavItem> = listOf(
     DrawerNavItem(S.settings, icons.settings, icons.settings, "settings"),
@@ -131,18 +148,53 @@ fun NexAlarmMainContent(
         folders.associate { folder -> folder.id to alarms.count { it.folderId == folder.id } }
     }
 
-    val pagerState = rememberPagerState(initialPage = 0, pageCount = { BottomTab.entries.size })
+    val activeTabs = remember(isPremium) { BottomTab.tabsFor(isPremium) }
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { activeTabs.size })
+    var timeToolsSubTab by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(isPremium) {
+        if (pagerState.currentPage >= activeTabs.size) {
+            pagerState.scrollToPage(0)
+        }
+    }
+
+    var consumedRequestedTab by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(requestedTab) {
-        val page = when (requestedTab) {
-            "stopwatch" -> 2
-            "timer" -> 3
+        if (requestedTab == null || requestedTab == consumedRequestedTab) return@LaunchedEffect
+        when (requestedTab) {
+            "stopwatch" -> {
+                val targetIndex = if (isPremium) activeTabs.indexOf(BottomTab.TIME_TOOLS) else activeTabs.indexOf(BottomTab.STOPWATCH)
+                if (isPremium) timeToolsSubTab = 0
+                if (targetIndex >= 0) {
+                    if (currentRoute != "tabs") {
+                        navController.navigate("tabs") {
+                            popUpTo(navController.graph.startDestinationId) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
+                    pagerState.scrollToPage(targetIndex)
+                }
+                consumedRequestedTab = requestedTab
+            }
+            "timer" -> {
+                val targetIndex = if (isPremium) activeTabs.indexOf(BottomTab.TIME_TOOLS) else activeTabs.indexOf(BottomTab.TIMER)
+                if (isPremium) timeToolsSubTab = 1
+                if (targetIndex >= 0) {
+                    if (currentRoute != "tabs") {
+                        navController.navigate("tabs") {
+                            popUpTo(navController.graph.startDestinationId) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
+                    pagerState.scrollToPage(targetIndex)
+                }
+                consumedRequestedTab = requestedTab
+            }
             else -> return@LaunchedEffect
         }
-        if (currentRoute != "tabs") {
-            navController.navigate("tabs") { launchSingleTop = true }
-        }
-        pagerState.scrollToPage(page)
     }
 
     val showBottomBar = currentRoute == "tabs" || currentRoute in listOf("home", "settings", "account")
@@ -168,15 +220,24 @@ fun NexAlarmMainContent(
         }
     }
 
+    val currentTab = activeTabs.getOrNull(pagerState.currentPage)
     val backgroundSlot = when {
         currentRoute == "home" -> NexBackgroundSlot.HOME_HERO
-        currentRoute == "tabs" && pagerState.currentPage == 1 -> NexBackgroundSlot.GROUPS
-        currentRoute == "tabs" && pagerState.currentPage in 2..3 -> NexBackgroundSlot.TIME_TOOL
+        currentRoute == "tabs" && currentTab == BottomTab.FOLDERS -> NexBackgroundSlot.GROUPS
+        currentRoute == "tabs" && currentTab in setOf(BottomTab.STOPWATCH, BottomTab.TIMER, BottomTab.TIME_TOOLS) -> NexBackgroundSlot.TIME_TOOL
         else -> NexBackgroundSlot.MAIN_LIST
     }
 
+    val scrollProgress by remember(pagerState, activeTabs) {
+        derivedStateOf {
+            val maxPage = (activeTabs.size - 1).coerceAtLeast(1)
+            ((pagerState.currentPage + pagerState.currentPageOffsetFraction) / maxPage.toFloat())
+                .coerceIn(0f, 1f)
+        }
+    }
+
     CompositionLocalProvider(LocalMenuAction provides openMenu) {
-        NexBackground(slot = backgroundSlot) {
+        NexBackground(slot = backgroundSlot, scrollProgress = scrollProgress) {
             ModalNavigationDrawer(
                 drawerState = drawerState,
                 drawerContent = {
@@ -295,7 +356,7 @@ fun NexAlarmMainContent(
                         HorizontalDivider(color = DarkBorder.copy(alpha = 0.5f))
                         Spacer(Modifier.height(8.dp))
 
-                        primaryDrawerItems(drawerPack.icons).forEach { item ->
+                        primaryDrawerItems(drawerPack.icons, isPremium).forEach { item ->
                             val isSelected = if (item.tabIndex != null) {
                                 currentRoute == "tabs" && pagerState.currentPage == item.tabIndex
                             } else {
@@ -325,7 +386,7 @@ fun NexAlarmMainContent(
                     bottomBar = {
                         if (showBottomBar) {
                             PagerBottomBar(
-                                tabs = BottomTab.entries,
+                                tabs = activeTabs,
                                 pagerState = pagerState,
                                 currentRoute = currentRoute,
                                 onTabClick = { index ->
@@ -342,27 +403,42 @@ fun NexAlarmMainContent(
                         }
                     },
                     floatingActionButton = {
-                        if (currentRoute == "tabs" && pagerState.currentPage <= 1) {
+                        val fabTab = activeTabs.getOrNull(pagerState.currentPage)
+                        val showFab = currentRoute == "tabs" && (
+                            fabTab == BottomTab.ALARM ||
+                                fabTab == BottomTab.FOLDERS ||
+                                fabTab == BottomTab.CALENDAR
+                            )
+                        if (showFab) {
                             NexThemedFab(
                                 onClick = {
-                                    when (pagerState.currentPage) {
-                                        0 -> navController.navigate("alarm_edit/-1")
-                                        1 -> {
+                                    when (fabTab) {
+                                        BottomTab.ALARM -> navController.navigate("alarm_edit/-1")
+                                        BottomTab.CALENDAR -> {
+                                            val appZone = com.nexalarm.app.util.FolderScheduleController
+                                                .resolveTimeZone(settingsManager)
+                                                .toZoneId()
+                                            val todayIso = java.time.LocalDate.now(appZone).toString()
+                                            navController.navigate("alarm_edit/-1?prefillDate=$todayIso")
+                                        }
+                                        BottomTab.FOLDERS -> {
                                             if (FeatureFlags.canCreateFolder(folders.count { !it.isSystem })) {
                                                 showFolderDialog = true
                                             } else {
                                                 scope.launch { snackbarHostState.showSnackbar(S.folderLimitReached) }
                                             }
                                         }
+                                        else -> Unit
                                     }
                                 },
-                                contentDescription = if (pagerState.currentPage == 0) S.newAlarm else S.newFolder,
+                                contentDescription = if (fabTab == BottomTab.FOLDERS) S.newFolder else S.newAlarm,
                                 modifier = Modifier.graphicsLayer {
+                                    val lastFabPage = if (isPremium) 2f else 1f
                                     val pos = pagerState.currentPage + pagerState.currentPageOffsetFraction
                                     val scale = when {
                                         pos < 0f -> 1f
-                                        pos <= 1f -> 1f - 0.25f * sin(PI * pos.toDouble()).toFloat()
-                                        pos < 1.5f -> (1f - (pos - 1f) * 2f).coerceIn(0f, 1f)
+                                        pos <= lastFabPage -> 1f - 0.18f * sin(PI * (pos - kotlin.math.floor(pos.toDouble()))).toFloat()
+                                        pos < lastFabPage + 0.5f -> (1f - (pos - lastFabPage) * 2f).coerceIn(0f, 1f)
                                         else -> 0f
                                     }
                                     scaleX = scale
@@ -400,7 +476,7 @@ fun NexAlarmMainContent(
 
                         NavHost(
                             navController = navController,
-                            startDestination = "tabs",
+                            startDestination = "home",
                             modifier = Modifier.weight(1f)
                         ) {
                             composable(
@@ -422,7 +498,7 @@ fun NexAlarmMainContent(
                                         com.nexalarm.app.data.AiDeviceRepository.enqueue(context)
                                         authTick++
                                         if (isOnboarding) {
-                                            navController.navigate("tabs") {
+                                            navController.navigate("home") {
                                                 popUpTo("login?onboarding=true") { inclusive = true }
                                             }
                                         } else {
@@ -431,7 +507,7 @@ fun NexAlarmMainContent(
                                     },
                                     onSkip = {
                                         settingsManager.isFirstLaunch = false
-                                        navController.navigate("tabs") {
+                                        navController.navigate("home") {
                                             popUpTo("login?onboarding=true") { inclusive = true }
                                         }
                                     },
@@ -447,10 +523,11 @@ fun NexAlarmMainContent(
                                     modifier = Modifier.fillMaxSize(),
                                     userScrollEnabled = true
                                 ) { page ->
-                                    when (page) {
-                                        0 -> AlarmScreen(
+                                    when (activeTabs.getOrNull(page)) {
+                                        BottomTab.ALARM -> AlarmScreen(
                                             alarms = alarms,
                                             folders = folders,
+                                            isPremium = isPremium,
                                             onAlarmClick = { alarm -> navController.navigate("alarm_edit/${alarm.id}") },
                                             onAlarmToggle = { alarm ->
                                                 if (!alarm.isEnabled) {
@@ -459,11 +536,58 @@ fun NexAlarmMainContent(
                                                 alarmViewModel.toggleAlarm(alarm)
                                             }
                                         )
-                                        1 -> FolderManageScreen(
+                                        BottomTab.CALENDAR -> CalendarScreen(
+                                            alarms = alarms,
+                                            folders = folders,
+                                            onAlarmClick = { alarm -> navController.navigate("alarm_edit/${alarm.id}") },
+                                            onAlarmToggle = { alarm ->
+                                                if (!alarm.isEnabled) {
+                                                    onAlarmActivated()
+                                                }
+                                                alarmViewModel.toggleAlarm(alarm)
+                                            },
+                                            onAddAlarmForDate = { date ->
+                                                navController.navigate("alarm_edit/-1?prefillDate=$date")
+                                            },
+                                            onToggleFolder = { id ->
+                                                val folder = folders.find { it.id == id }
+                                                if (folder != null && !folder.isEnabled) {
+                                                    onAlarmActivated()
+                                                }
+                                                folderViewModel.toggleFolder(id)
+                                            },
+                                            onUpdateFolderAutoSchedule = { id, autoEnabled, autoDays, mode, autoDates ->
+                                                folderViewModel.updateFolderAutoSchedule(
+                                                    folderId = id,
+                                                    enabled = autoEnabled,
+                                                    activeDays = autoDays,
+                                                    mode = mode,
+                                                    activeDates = autoDates,
+                                                )
+                                            },
+                                        )
+                                        BottomTab.FOLDERS -> FolderManageScreen(
                                             folders = folders,
                                             alarmCountMap = alarmCountMap,
                                             isPremium = isPremium,
-                                            onAddFolder = { name, color, emoji -> folderViewModel.addFolder(name, color, emoji) },
+                                            onAddFolder = { name, color, emoji, autoEnabled, autoDays ->
+                                                folderViewModel.addFolder(
+                                                    name = name,
+                                                    color = color,
+                                                    emoji = emoji,
+                                                    autoScheduleEnabled = autoEnabled,
+                                                    autoActiveDays = autoDays,
+                                                )
+                                            },
+                                            onUpdateFolderAutoSchedule = { id, autoEnabled, autoDays, mode, autoDates ->
+                                                folderViewModel.updateFolderAutoSchedule(
+                                                    folderId = id,
+                                                    enabled = autoEnabled,
+                                                    activeDays = autoDays,
+                                                    mode = mode,
+                                                    activeDates = autoDates,
+                                                )
+                                            },
                                             onToggleFolder = { id ->
                                                 val folder = folders.find { it.id == id }
                                                 if (folder != null && !folder.isEnabled) {
@@ -478,8 +602,13 @@ fun NexAlarmMainContent(
                                             onAddDialogDismiss = { showFolderDialog = false },
                                             onAddFolderClick = { showFolderDialog = true }
                                         )
-                                        2 -> StopwatchScreen()
-                                        3 -> TimerScreen()
+                                        BottomTab.STOPWATCH -> StopwatchScreen()
+                                        BottomTab.TIMER -> TimerScreen()
+                                        BottomTab.TIME_TOOLS -> TimeToolsScreen(
+                                            selectedSubTab = timeToolsSubTab,
+                                            onSelectSubTab = { timeToolsSubTab = it },
+                                        )
+                                        null -> Unit
                                     }
                                 }
                             }
@@ -497,18 +626,56 @@ fun NexAlarmMainContent(
                                         scope.launch { pagerState.animateScrollToPage(0) }
                                     },
                                     onGoToGroups = {
+                                        val groupsIndex = activeTabs.indexOf(BottomTab.FOLDERS).coerceAtLeast(0)
                                         navController.navigate("tabs") {
                                             popUpTo(navController.graph.startDestinationId) { saveState = true }
                                             launchSingleTop = true
                                             restoreState = true
                                         }
-                                        scope.launch { pagerState.animateScrollToPage(1) }
-                                    }
+                                        scope.launch { pagerState.animateScrollToPage(groupsIndex) }
+                                    },
+                                    onAlarmClick = { alarm -> navController.navigate("alarm_edit/${alarm.id}") },
+                                    onAlarmToggle = { alarm ->
+                                        if (!alarm.isEnabled) {
+                                            onAlarmActivated()
+                                        }
+                                        alarmViewModel.toggleAlarm(alarm)
+                                    },
+                                    onFolderClick = { folder -> navController.navigate("folder_detail/${folder.id}") },
+                                    onFolderToggle = { folderId ->
+                                        val folder = folders.find { it.id == folderId }
+                                        if (folder != null && !folder.isEnabled) {
+                                            onAlarmActivated()
+                                        }
+                                        folderViewModel.toggleFolder(folderId)
+                                    },
                                 )
                             }
 
                             composable("settings") {
-                                SettingsScreen()
+                                SettingsScreen(
+                                    onOpenThemeStudio = { navController.navigate("theme_gallery") },
+                                    onOpenReliability = { navController.navigate("settings/reliability") },
+                                    onOpenFocusMode = { navController.navigate("settings/focus_mode") },
+                                )
+                            }
+
+                            composable("settings/reliability") {
+                                SettingsReliabilityScreen(
+                                    onBack = { navController.popBackStack() }
+                                )
+                            }
+
+                            composable("settings/focus_mode") {
+                                SettingsFocusModeScreen(
+                                    onBack = { navController.popBackStack() }
+                                )
+                            }
+
+                            composable("theme_gallery") {
+                                ThemeGalleryScreen(
+                                    onBack = { navController.popBackStack() }
+                                )
                             }
 
                             composable("account") {
@@ -537,14 +704,20 @@ fun NexAlarmMainContent(
                             }
 
                             composable(
-                                route = "alarm_edit/{alarmId}?folderId={folderId}",
+                                route = "alarm_edit/{alarmId}?folderId={folderId}&prefillDate={prefillDate}",
                                 arguments = listOf(
                                     navArgument("alarmId") { type = NavType.LongType },
                                     navArgument("folderId") { type = NavType.LongType; defaultValue = -1L },
+                                    navArgument("prefillDate") {
+                                        type = NavType.StringType
+                                        nullable = true
+                                        defaultValue = null
+                                    },
                                 )
                             ) { backStackEntry ->
                                 val alarmId = backStackEntry.arguments?.getLong("alarmId") ?: -1L
                                 val folderIdArg = backStackEntry.arguments?.getLong("folderId") ?: -1L
+                                val prefillDate = backStackEntry.arguments?.getString("prefillDate")
                                 val defaultFolderId = if (folderIdArg > 0) folderIdArg else null
                                 var alarm by remember { mutableStateOf<AlarmEntity?>(null) }
                                 var isLoading by remember { mutableStateOf(alarmId > 0) }
@@ -563,6 +736,8 @@ fun NexAlarmMainContent(
                                         alarm = if (alarmId > 0) alarm else null,
                                         folders = folders,
                                         defaultFolderId = defaultFolderId,
+                                        isPremium = isPremium,
+                                        prefillDate = prefillDate,
                                         onSave = { result ->
                                             val isFirstAlarmCreation = alarmId <= 0 && alarms.isEmpty()
                                             if (alarmId > 0) {
@@ -596,12 +771,24 @@ fun NexAlarmMainContent(
                                 FolderDetailScreen(
                                     folder = folder,
                                     alarms = alarms,
+                                    isPremium = isPremium,
                                     onBack = { navController.popBackStack() },
                                     onToggleFolder = {
                                         if (folder != null) folderViewModel.toggleFolder(folder.id)
                                     },
                                     onAddAlarm = { navController.navigate("alarm_edit/-1?folderId=${folderId}") },
                                     onAlarmClick = { alarm -> navController.navigate("alarm_edit/${alarm.id}") },
+                                    onUpdateAutoSchedule = { autoEnabled, autoDays, mode, autoDates ->
+                                        if (folder != null) {
+                                            folderViewModel.updateFolderAutoSchedule(
+                                                folderId = folder.id,
+                                                enabled = autoEnabled,
+                                                activeDays = autoDays,
+                                                mode = mode,
+                                                activeDates = autoDates,
+                                            )
+                                        }
+                                    },
                                 )
                             }
                         }

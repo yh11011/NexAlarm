@@ -113,7 +113,11 @@ enum class AppTheme(val id: String, val displayNameZh: String, val displayNameEn
     // ── 3 Flagship LINE-Style Full Theme Packs (Background + Icons + Card/Switch + Lottie + Font) ──
     PACK_CAT_PAW           ("pack_cat_paw", "橘貓肉球日記", "Mochi Cat Diary"),
     PACK_SHIBA_DOG         ("pack_shiba_dog", "柴犬暖陽散步", "Sunny Shiba Walk"),
-    PACK_ARCH_PHOTO        ("pack_arch_photo", "光影建築紀實", "Architectural Monograph");
+    PACK_ARCH_PHOTO        ("pack_arch_photo", "光影建築紀實", "Architectural Monograph"),
+    // ── 3 Museum-Grade Ink Wash Panoramic Handscroll Theme Packs (墨韻三境) ──
+    PACK_INK_SONG          ("pack_ink_song", "宋畫宣紙・山嵐", "Song Xuan Paper"),
+    PACK_INK_NIGHT         ("pack_ink_night", "玄墨灑金・夜嵐", "Obsidian Ink & Gold"),
+    PACK_INK_GALLERY       ("pack_ink_gallery", "飛白寫意・留白", "Modern Gallery Ink");
 
     val isIllustrated: Boolean get() = this in illustratedThemes
     val isLivingTheme: Boolean get() = this in livingThemes
@@ -123,9 +127,20 @@ enum class AppTheme(val id: String, val displayNameZh: String, val displayNameEn
         val classicThemes = listOf(FOCUS_BLUE, MINIMALIST)
 
         val themePackThemes = listOf(
+            PACK_ARCH_PHOTO,
+            PACK_INK_SONG,
+            PACK_INK_NIGHT,
+            PACK_INK_GALLERY,
             PACK_CAT_PAW,
             PACK_SHIBA_DOG,
+        )
+
+        /** Curated flagship themes shown in the streamlined Theme Studio & sheet UI. */
+        val curatedThemePacks = listOf(
             PACK_ARCH_PHOTO,
+            PACK_INK_SONG,
+            PACK_INK_NIGHT,
+            PACK_INK_GALLERY,
         )
 
         val livingThemes = listOf(
@@ -189,7 +204,10 @@ fun AppTheme.toSupportedTheme(): AppTheme = when (this) {
     AppTheme.LIVING_COZY_HEARTH,
     AppTheme.PACK_CAT_PAW,
     AppTheme.PACK_SHIBA_DOG,
-    AppTheme.PACK_ARCH_PHOTO -> this
+    AppTheme.PACK_ARCH_PHOTO,
+    AppTheme.PACK_INK_SONG,
+    AppTheme.PACK_INK_NIGHT,
+    AppTheme.PACK_INK_GALLERY -> this
     AppTheme.MORNING_GLOW,
     AppTheme.FOREST_MIST,
     AppTheme.GLASSMORPHISM,
@@ -563,6 +581,59 @@ val archPhotoPackColors = ThemeColors(
     isDark = true,
 )
 
+// ── 3 Museum-Grade Ink Wash Palettes (WCAG AAA/AA Verified) ──
+
+val inkSongPackColors = ThemeColors(
+    background = Color(0xFFF0E9DC),
+    surface = Color(0xFFF7F2E8),
+    card = Color(0xFFFBF8F1),
+    border = Color(0xFFB5A891),
+    primary = Color(0xFF922727),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryVariant = Color(0xFF6F1C1C),
+    secondary = Color(0xFF5D5447),
+    textPrimary = Color(0xFF1B1916),
+    textSecondary = Color(0xFF4C463C),
+    textTertiary = Color(0xFF5E574B),
+    danger = Color(0xFFB42318),
+    toggleOff = Color(0xFFDCD2C0),
+    isDark = false,
+)
+
+val inkNightPackColors = ThemeColors(
+    background = Color(0xFF111316),
+    surface = Color(0xFF191C21),
+    card = Color(0xFF22262D),
+    border = Color(0xFF4A515C),
+    primary = Color(0xFFD9AE61),
+    onPrimary = Color(0xFF16120A),
+    primaryVariant = Color(0xFFECC985),
+    secondary = Color(0xFFA8B0BC),
+    textPrimary = Color(0xFFF2EFE8),
+    textSecondary = Color(0xFFC2BEB4),
+    textTertiary = Color(0xFFA4A096),
+    danger = Color(0xFFFB7185),
+    toggleOff = Color(0xFF303640),
+    isDark = true,
+)
+
+val inkGalleryPackColors = ThemeColors(
+    background = Color(0xFFEFF0ED),
+    surface = Color(0xFFF7F8F5),
+    card = Color(0xFFFFFFFF),
+    border = Color(0xFFA8ADA5),
+    primary = Color(0xFF1A1C1E),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryVariant = Color(0xFF34383C),
+    secondary = Color(0xFFA82824),
+    textPrimary = Color(0xFF141617),
+    textSecondary = Color(0xFF464A4D),
+    textTertiary = Color(0xFF595E62),
+    danger = Color(0xFFB42318),
+    toggleOff = Color(0xFFD6D9D3),
+    isDark = false,
+)
+
 private val solidVisualSpec = ThemeVisualSpec()
 
 private fun lightThemeSpec(
@@ -658,6 +729,9 @@ fun AppTheme.colors(): ThemeColors = when (toSupportedTheme()) {
     AppTheme.PACK_CAT_PAW -> catPawPackColors
     AppTheme.PACK_SHIBA_DOG -> shibaDogPackColors
     AppTheme.PACK_ARCH_PHOTO -> archPhotoPackColors
+    AppTheme.PACK_INK_SONG -> inkSongPackColors
+    AppTheme.PACK_INK_NIGHT -> inkNightPackColors
+    AppTheme.PACK_INK_GALLERY -> inkGalleryPackColors
     else -> error("Unsupported canonical theme")
 }
 
@@ -833,6 +907,33 @@ fun AppTheme.visualSpec(): ThemeVisualSpec = when (toSupportedTheme()) {
         "Architectural photo, viewfinder card, brass switch & serif font",
         topScrim = 0.36f,
         midScrim = 0.24f,
+    )
+    AppTheme.PACK_INK_SONG -> lightThemeSpec(
+        R.drawable.theme_pack_ink_song_bg,
+        R.drawable.theme_pack_ink_song_ringing,
+        ThemeArtStyle.THEME_PACK,
+        "1130 宋代《雲山圖》手卷連動、回紋錦邊、朱印方章與漂移山嵐",
+        "Song handscroll panorama, corner-fret frame, cinnabar seal & mist",
+        topScrim = 0.26f,
+        midScrim = 0.14f,
+    )
+    AppTheme.PACK_INK_NIGHT -> darkThemeSpec(
+        R.drawable.theme_pack_ink_night_bg,
+        R.drawable.theme_pack_ink_night_ringing,
+        ThemeArtStyle.THEME_PACK,
+        "瀟湘夜色折頁屏風、金箋嵌角、灑金呼吸微光與月暈動畫",
+        "Nocturnal folding screen, gold inlay frame & shimmering gold leaf",
+        topScrim = 0.28f,
+        midScrim = 0.16f,
+    )
+    AppTheme.PACK_INK_GALLERY -> lightThemeSpec(
+        R.drawable.theme_pack_ink_gallery_bg,
+        R.drawable.theme_pack_ink_gallery_ringing,
+        ThemeArtStyle.THEME_PACK,
+        "宋代《墨竹》藝廊白牆長卷、銳角策展框與極克制一點硃砂",
+        "Gallery bamboo panorama, sharp editorial rule & quiet vermilion seal",
+        topScrim = 0.25f,
+        midScrim = 0.12f,
     )
     else -> solidVisualSpec
 }

@@ -53,7 +53,8 @@ import kotlin.math.sin
 
 @Composable
 fun TimerScreen(
-    viewModel: TimerViewModel = viewModel()
+    viewModel: TimerViewModel = viewModel(),
+    showTopBar: Boolean = true,
 ) {
     val openMenu = LocalMenuAction.current
     val totalSec by viewModel.totalSeconds.collectAsState()
@@ -72,7 +73,9 @@ fun TimerScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        NexTopBar(title = S.timer, onMenuClick = openMenu)
+        if (showTopBar) {
+            NexTopBar(title = S.timer, onMenuClick = openMenu)
+        }
 
         AnimatedContent(
             targetState = isSetup,
@@ -382,7 +385,7 @@ private fun TimerRunningContent(
                         fontWeight = typographySpec.clockWeightActive,
                         color = TextPrimary,
                         letterSpacing = typographySpec.clockLetterSpacingSp.sp,
-                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                        style = LocalTextStyle.current.copy(fontFeatureSettings = "lnum, tnum")
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(

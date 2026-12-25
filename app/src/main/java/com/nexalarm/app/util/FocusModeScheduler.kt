@@ -27,6 +27,7 @@ import java.util.TimeZone
 object FocusModeScheduler {
 
     const val ACTION_FOCUS_MODE_TRANSITION = "com.nexalarm.app.FOCUS_MODE_TRANSITION"
+    const val EXTRA_EXPECTED_TRIGGER_MS = "expected_trigger_ms"
     private const val REQUEST_CODE_FOCUS_TRANSITION = 900_001
     private const val TAG = "FocusModeScheduler"
 
@@ -108,8 +109,26 @@ object FocusModeScheduler {
                 AlarmService.syncMeetingMode(appContext)
                 requestTileRefresh(appContext)
             }
+            scheduleNextTransition(appContext, settings, nowMillis)
         }
         return settings.isMeetingMode
+    }
+
+    /**
+     * 處理來自 AlarmManager 的排程切換廣播。
+     * 套用提早觸發寬限（避免系統提早數十毫秒觸發導致漏判結束邊界）後同步狀態並排程下一筆切換。
+     */
+    fun handleScheduledTransition(
+        context: Context,
+        expectedTriggerMs: Long,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): Boolean {
+        val appContext = context.applicationContext
+        val settings = SettingsManager(appContext)
+        val effectiveNow = FocusScheduleEngine.effectiveNowForScheduledTrigger(nowMillis, expectedTriggerMs)
+        val active = syncIfNeeded(appContext, effectiveNow)
+        scheduleNextTransition(appContext, settings, effectiveNow)
+        return active
     }
 
     /**
@@ -154,18 +173,19 @@ object FocusModeScheduler {
         nowMillis: Long,
     ) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val pendingIntent = buildPendingIntent(context)
         val timeZone = resolveTimeZone(settings)
         val next = FocusScheduleEngine.nextTransitionAfter(settings.focusSchedules, nowMillis, timeZone)
 
         if (next == null) {
-            alarmManager.cancel(pendingIntent)
-            pendingIntent.cancel()
+            val cancelIntent = buildPendingIntent(context)
+            alarmManager.cancel(cancelIntent)
+            cancelIntent.cancel()
             Log.d(TAG, "No enabled focus schedules; cancelled pending transition alarm")
             return
         }
 
         val triggerAt = next.triggerAtMillis
+        val pendingIntent = buildPendingIntent(context, triggerAt)
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
                 alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
@@ -182,9 +202,10 @@ object FocusModeScheduler {
         }
     }
 
-    private fun buildPendingIntent(context: Context): PendingIntent {
+    private fun buildPendingIntent(context: Context, expectedTriggerMs: Long = 0L): PendingIntent {
         val intent = Intent(context, FocusModeReceiver::class.java).apply {
             action = ACTION_FOCUS_MODE_TRANSITION
+            putExtra(EXTRA_EXPECTED_TRIGGER_MS, expectedTriggerMs)
         }
         return PendingIntent.getBroadcast(
             context,

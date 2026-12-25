@@ -36,6 +36,7 @@ class AlarmReceiver : BroadcastReceiver() {
         const val EXTRA_ALARM_SNOOZE_ENABLED = "alarm_snooze_enabled"
         const val EXTRA_ALARM_VOLUME = "alarm_volume"
         const val EXTRA_ALARM_RINGTONE_URI = "alarm_ringtone_uri"
+        const val EXTRA_FOLDER_ID = "alarm_folder_id"
         private const val SNOOZE_PREFS = "nexalarm_snooze_counts"
 
         fun dismissAlarm(context: Context, alarmId: Long) {
@@ -102,6 +103,7 @@ class AlarmReceiver : BroadcastReceiver() {
         )
 
         val volume = intent.getIntExtra(EXTRA_ALARM_VOLUME, 80)
+        val folderId = intent.getLongExtra(EXTRA_FOLDER_ID, -1L)
         val serviceIntent = Intent(context, AlarmService::class.java).apply {
             action = AlarmService.ACTION_START_ALARM
             putExtra(EXTRA_ALARM_ID, alarmId)
@@ -112,10 +114,37 @@ class AlarmReceiver : BroadcastReceiver() {
             putExtra(EXTRA_ALARM_RINGTONE_URI, ringtoneUri)
         }
 
-        context.startForegroundService(serviceIntent)
+        if (folderId <= 0L) {
+            context.startForegroundService(serviceIntent)
+            if (AlarmPresentationPolicy.shouldAutoLaunchFullScreen(context)) {
+                startFullScreenActivity(context, alarmId, title)
+            }
+            return
+        }
 
-        if (AlarmPresentationPolicy.shouldAutoLaunchFullScreen(context)) {
-            startFullScreenActivity(context, alarmId, title)
+        // 群組鬧鐘雙重防護：響鈴前先同步星期自動排程，避免系統延遲午夜廣播造成誤響
+        val pendingResult = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                runCatching {
+                    com.nexalarm.app.util.FolderScheduleController.syncAndSchedule(context.applicationContext)
+                }
+                val db = NexAlarmDatabase.getDatabase(context.applicationContext)
+                val folder = db.folderDao().getFolderById(folderId)
+                if (folder != null && !folder.isEnabled) {
+                    Log.d("AlarmReceiver", "Suppressed alarm $alarmId because group $folderId is disabled today")
+                    db.alarmDao().getAlarmById(alarmId)?.let { alarm ->
+                        AlarmScheduler(context.applicationContext).cancel(alarm, reason = "Group disabled")
+                    }
+                    return@launch
+                }
+                context.startForegroundService(serviceIntent)
+                if (AlarmPresentationPolicy.shouldAutoLaunchFullScreen(context)) {
+                    startFullScreenActivity(context, alarmId, title)
+                }
+            } finally {
+                pendingResult.finish()
+            }
         }
     }
 
@@ -254,7 +283,67 @@ class AlarmReceiver : BroadcastReceiver() {
             return
         }
 
+        val nextScheduledDate = if (alarm.hasScheduledDates()) {
+            val zone = com.nexalarm.app.util.FolderScheduleController
+                .resolveTimeZone(SettingsManager(context))
+                .toZoneId()
+            com.nexalarm.app.util.AlarmTimeCalculator.nextScheduledDate(alarm, zone = zone)
+        } else {
+            null
+        }
+
         when {
+            alarm.hasScheduledDates() && nextScheduledDate != null -> {
+                val now = System.currentTimeMillis()
+                val updated = alarm.copy(
+                    scheduledDate = nextScheduledDate.toString(),
+                    scheduledDates = alarm.effectiveScheduledDates(),
+                    isEnabled = true,
+                    updatedAt = now,
+                )
+                alarmDao.update(updated)
+                scheduler.schedule(updated, folderEnabled = groupIsActive)
+                Log.d("AlarmReceiver", "Advanced multi-date alarm ${alarm.id} to $nextScheduledDate")
+                if (token != null) {
+                    AlarmSyncRepository.syncWithFolders(
+                        token,
+                        alarmDao.getAllAlarmsList(),
+                        db.folderDao().getSyncableFolders(),
+                    )
+                }
+            }
+            alarm.hasScheduledDates() -> {
+                // 所有指定日期已響完：依 keepAfterRinging 保留停用紀錄（預設 true 供月曆生活回顧）
+                if (alarm.keepAfterRinging) {
+                    repo.setEnabled(alarm.id, false)
+                    scheduler.cancel(alarm)
+                    Log.d("AlarmReceiver", "Completed dated alarm ${alarm.id}; kept disabled for calendar history")
+                    if (token != null) {
+                        AlarmSyncRepository.syncWithFolders(
+                            token,
+                            alarmDao.getAllAlarmsList(),
+                            db.folderDao().getSyncableFolders(),
+                        )
+                    }
+                } else {
+                    scheduler.cancel(alarm)
+                    if (token == null) {
+                        repo.deleteById(alarm.id)
+                    } else {
+                        val deletedAt = System.currentTimeMillis()
+                        alarmDao.update(alarm.copy(isEnabled = false, isDeleted = true, updatedAt = deletedAt))
+                        val syncResult = AlarmSyncRepository.sync(
+                            token = token,
+                            localAlarms = alarmDao.getAllAlarmsList(),
+                            deletedClientIds = listOf(alarm.clientId to deletedAt)
+                        )
+                        if (syncResult.isSuccess) {
+                            repo.deleteById(alarm.id)
+                        }
+                    }
+                    Log.d("AlarmReceiver", "Deleted completed dated alarm ${alarm.id}")
+                }
+            }
             alarm.folderId != null -> {
                 scheduler.schedule(alarm.copy(isEnabled = true))
                 Log.d("AlarmReceiver", "Rescheduled schedule-group alarm ${alarm.id}")

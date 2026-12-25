@@ -9,10 +9,24 @@ import java.util.TimeZone
  */
 object FocusScheduleEngine {
 
+    const val EARLY_FIRE_GRACE_MS = 5_000L
+
     data class ScheduledTransition(
         val triggerAtMillis: Long,
         val targetActive: Boolean,
     )
+
+    fun effectiveNowForScheduledTrigger(
+        nowMillis: Long,
+        expectedTriggerMs: Long,
+        graceMillis: Long = EARLY_FIRE_GRACE_MS,
+    ): Long {
+        return if (expectedTriggerMs > 0L && expectedTriggerMs > nowMillis && (expectedTriggerMs - nowMillis) <= graceMillis) {
+            expectedTriggerMs
+        } else {
+            nowMillis
+        }
+    }
 
     /**
      * 檢查指定時間點是否落在任一啟用中的排程時段內。

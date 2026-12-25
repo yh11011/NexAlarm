@@ -10,6 +10,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,12 +33,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nexalarm.app.data.model.AlarmEntity
 import com.nexalarm.app.data.model.FolderEntity
+import com.nexalarm.app.ui.components.MultiDatePickerSheet
 import com.nexalarm.app.ui.components.NexBackTopBar
 import com.nexalarm.app.ui.components.NexSectionHeader
+import com.nexalarm.app.ui.components.NexSegmentedRow
 import com.nexalarm.app.ui.components.NexToggle
 import com.nexalarm.app.ui.components.ScheduleGroupIcon
 import com.nexalarm.app.ui.components.WheelPicker
 import com.nexalarm.app.ui.components.formatRepeatDays
+import com.nexalarm.app.ui.components.formatShortDateLabel
 import com.nexalarm.app.ui.theme.*
 import java.util.Calendar
 
@@ -48,13 +52,15 @@ fun AlarmEditScreen(
     alarm: AlarmEntity?,
     folders: List<FolderEntity>,
     defaultFolderId: Long? = null,
+    isPremium: Boolean = false,
+    prefillDate: String? = null,
     onSave: (AlarmEntity) -> Unit,
     onBack: () -> Unit,
     onDelete: ((AlarmEntity) -> Unit)? = null
 ) {
     val isEditing = alarm?.id?.let { it > 0 } == true
-    key(alarm) {
-        AlarmEditContent(alarm, isEditing, folders, defaultFolderId, onSave, onBack, onDelete)
+    key(alarm, prefillDate, isPremium) {
+        AlarmEditContent(alarm, isEditing, folders, defaultFolderId, isPremium, prefillDate, onSave, onBack, onDelete)
     }
 }
 
@@ -65,6 +71,8 @@ private fun AlarmEditContent(
     isEditing: Boolean,
     folders: List<FolderEntity>,
     defaultFolderId: Long?,
+    isPremium: Boolean,
+    prefillDate: String?,
     onSave: (AlarmEntity) -> Unit,
     onBack: () -> Unit,
     onDelete: ((AlarmEntity) -> Unit)?
@@ -72,24 +80,57 @@ private fun AlarmEditContent(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val scheduler = remember(context) { com.nexalarm.app.util.AlarmScheduler(context) }
+    val appZone = remember(context) {
+        com.nexalarm.app.util.FolderScheduleController
+            .resolveTimeZone(com.nexalarm.app.data.SettingsManager(context))
+            .toZoneId()
+    }
     val now = remember { Calendar.getInstance() }
     var hour by remember { mutableIntStateOf(alarm?.hour ?: now.get(Calendar.HOUR_OF_DAY)) }
     var minute by remember { mutableIntStateOf(alarm?.minute ?: now.get(Calendar.MINUTE)) }
-    var scheduledDate by remember { mutableStateOf(alarm?.scheduledDate) }
+    val initialDates = remember(alarm, prefillDate) {
+        val fromAlarm = alarm?.effectiveScheduledDates().orEmpty()
+        if (fromAlarm.isNotEmpty()) {
+            fromAlarm
+        } else if (!prefillDate.isNullOrBlank()) {
+            com.nexalarm.app.util.AlarmTimeCalculator.normalizeDates(listOf(prefillDate))
+        } else {
+            emptyList()
+        }
+    }
+    var scheduledDates by remember { mutableStateOf(initialDates) }
+    var scheduledDate by remember { mutableStateOf(initialDates.firstOrNull() ?: alarm?.scheduledDate) }
+    // Pro 模式下：0 = 依星期，1 = 指定日期（互斥切換，避免兩種介面同時出現過於複雜）
+    var scheduleModeTab by remember {
+        mutableIntStateOf(if (isPremium && initialDates.isNotEmpty()) 1 else 0)
+    }
     var showDatePicker by remember { mutableStateOf(false) }
+    var showMultiDatePicker by remember { mutableStateOf(false) }
     var dateError by remember { mutableStateOf(false) }
+    var dateErrorMessage by remember { mutableStateOf<String?>(null) }
     var title by remember { mutableStateOf(alarm?.title ?: "") }
     val startsInGroup = alarm?.folderId != null || defaultFolderId != null
-    var isRecurring by remember { mutableStateOf(alarm?.isRecurring ?: startsInGroup) }
+    var isRecurring by remember {
+        mutableStateOf(
+            if (initialDates.isNotEmpty()) false
+            else alarm?.isRecurring ?: startsInGroup
+        )
+    }
     var repeatDays by remember {
-        mutableStateOf(alarm?.repeatDays ?: if (startsInGroup) (1..7).toList() else emptyList())
+        mutableStateOf(
+            if (initialDates.isNotEmpty()) emptyList()
+            else alarm?.repeatDays ?: if (startsInGroup) (1..7).toList() else emptyList()
+        )
     }
     var selectedFolderId by remember { mutableStateOf(alarm?.folderId ?: defaultFolderId) }
     var vibrateOnly by remember { mutableStateOf(alarm?.vibrateOnly ?: false) }
     var snoozeEnabled by remember { mutableStateOf(alarm?.snoozeEnabled ?: true) }
     var snoozeDelay by remember { mutableIntStateOf(alarm?.snoozeDelay ?: 10) }
     var maxSnoozeCount by remember { mutableIntStateOf(alarm?.maxSnoozeCount ?: 3) }
-    var keepAfterRinging by remember { mutableStateOf(alarm?.keepAfterRinging ?: startsInGroup) }
+    // 指定日期鬧鐘預設保留為歷史生活紀錄；一般單次臨時鬧鐘維持響後自動刪除
+    var keepAfterRinging by remember {
+        mutableStateOf(alarm?.keepAfterRinging ?: (startsInGroup || initialDates.isNotEmpty()))
+    }
     var ringtoneUri by remember { mutableStateOf(alarm?.ringtoneUri ?: "") }
     var showFolderMenu by remember { mutableStateOf(false) }
     var showSnoozeDelayMenu by remember { mutableStateOf(false) }
@@ -151,61 +192,102 @@ private fun AlarmEditContent(
         ) { DatePicker(state = state) }
     }
 
-    val saveAlarm = {
-        val candidate = AlarmEntity(
-            id = alarm?.id ?: 0,
-            hour = hour,
-            minute = minute,
-            title = title.trim(),
-            isEnabled = if (selectedFolderId != null) true else alarm?.isEnabled ?: true,
-            scheduledDate = scheduledDate,
-            timePolicy = alarm?.timePolicy ?: "device_local",
-            isRecurring = if (selectedFolderId != null) true else isRecurring,
-            repeatDays = if (isRecurring) repeatDays else emptyList(),
-            folderId = selectedFolderId,
-            folderClientId = selectedFolder?.clientId,
-            vibrateOnly = vibrateOnly,
-            volume = alarm?.volume ?: 80,
-            ringtoneUri = ringtoneUri,
-            snoozeDelay = snoozeDelay,
-            maxSnoozeCount = maxSnoozeCount,
-            keepAfterRinging = if (selectedFolderId != null) true else keepAfterRinging,
-            snoozeEnabled = snoozeEnabled,
-            createdAt = alarm?.createdAt ?: System.currentTimeMillis(),
-            clientId = alarm?.clientId ?: java.util.UUID.randomUUID().toString(),
-            updatedAt = alarm?.updatedAt ?: System.currentTimeMillis(),
-            isDeleted = alarm?.isDeleted ?: false
+    if (showMultiDatePicker) {
+        MultiDatePickerSheet(
+            initialDates = scheduledDates,
+            onConfirm = { picked ->
+                val normalized = com.nexalarm.app.util.AlarmTimeCalculator.normalizeDates(picked)
+                scheduledDates = normalized
+                scheduledDate = normalized.firstOrNull()
+                if (normalized.isNotEmpty()) {
+                    repeatDays = emptyList()
+                    isRecurring = false
+                    if (!isEditing) keepAfterRinging = true
+                }
+                dateError = false
+                dateErrorMessage = null
+                showMultiDatePicker = false
+            },
+            onDismiss = { showMultiDatePicker = false },
         )
-        if (candidate.isEnabled && com.nexalarm.app.util.AlarmTimeCalculator.nextTrigger(candidate) <= System.currentTimeMillis()) {
-            dateError = true
+    }
+
+    val effectiveDatesForSave = remember(isPremium, scheduleModeTab, scheduledDates, scheduledDate, selectedFolderId) {
+        if (selectedFolderId != null) {
+            emptyList()
+        } else if (isPremium) {
+            if (scheduleModeTab == 1) com.nexalarm.app.util.AlarmTimeCalculator.normalizeDates(scheduledDates)
+            else emptyList()
         } else {
-            dateError = false
-            onSave(candidate)
+            listOfNotNull(scheduledDate)
         }
     }
 
-    val previewScheduleText = remember(scheduledDate, repeatDays) {
+    val saveAlarm = {
+        if (isPremium && selectedFolderId == null && scheduleModeTab == 1 && effectiveDatesForSave.isEmpty()) {
+            dateError = true
+            dateErrorMessage = S.selectAtLeastOneDate
+        } else {
+            val candidate = AlarmEntity(
+                id = alarm?.id ?: 0,
+                hour = hour,
+                minute = minute,
+                title = title.trim(),
+                isEnabled = if (selectedFolderId != null) true else alarm?.isEnabled ?: true,
+                scheduledDate = effectiveDatesForSave.firstOrNull(),
+                scheduledDates = effectiveDatesForSave,
+                timePolicy = alarm?.timePolicy ?: "device_local",
+                isRecurring = if (selectedFolderId != null) true else if (effectiveDatesForSave.isNotEmpty()) false else isRecurring,
+                repeatDays = if (effectiveDatesForSave.isNotEmpty()) emptyList() else if (isRecurring || selectedFolderId != null) repeatDays else emptyList(),
+                folderId = selectedFolderId,
+                folderClientId = selectedFolder?.clientId,
+                vibrateOnly = vibrateOnly,
+                volume = alarm?.volume ?: 80,
+                ringtoneUri = ringtoneUri,
+                snoozeDelay = snoozeDelay,
+                maxSnoozeCount = maxSnoozeCount,
+                keepAfterRinging = if (selectedFolderId != null) true else keepAfterRinging,
+                snoozeEnabled = snoozeEnabled,
+                createdAt = alarm?.createdAt ?: System.currentTimeMillis(),
+                clientId = alarm?.clientId ?: java.util.UUID.randomUUID().toString(),
+                updatedAt = alarm?.updatedAt ?: System.currentTimeMillis(),
+                isDeleted = alarm?.isDeleted ?: false
+            )
+            if (candidate.isEnabled && com.nexalarm.app.util.AlarmTimeCalculator.nextTrigger(candidate, zone = appZone) <= System.currentTimeMillis()) {
+                dateError = true
+                dateErrorMessage = S.datePassed
+            } else {
+                dateError = false
+                dateErrorMessage = null
+                onSave(candidate)
+            }
+        }
+    }
+
+    val previewScheduleText = remember(effectiveDatesForSave, repeatDays) {
         formatRepeatDays(
             AlarmEntity(
                 hour = hour,
                 minute = minute,
-                scheduledDate = scheduledDate,
-                repeatDays = repeatDays,
-                isRecurring = repeatDays.isNotEmpty()
+                scheduledDate = effectiveDatesForSave.firstOrNull(),
+                scheduledDates = effectiveDatesForSave,
+                repeatDays = if (effectiveDatesForSave.isNotEmpty()) emptyList() else repeatDays,
+                isRecurring = effectiveDatesForSave.isEmpty() && repeatDays.isNotEmpty()
             )
         )
     }
 
-    val liveRingPreview = remember(hour, minute, scheduledDate, repeatDays, isAppEnglish) {
+    val liveRingPreview = remember(hour, minute, effectiveDatesForSave, repeatDays, isAppEnglish) {
         val candidate = AlarmEntity(
             hour = hour,
             minute = minute,
             isEnabled = true,
-            scheduledDate = scheduledDate,
-            repeatDays = repeatDays,
-            isRecurring = repeatDays.isNotEmpty()
+            scheduledDate = effectiveDatesForSave.firstOrNull(),
+            scheduledDates = effectiveDatesForSave,
+            repeatDays = if (effectiveDatesForSave.isNotEmpty()) emptyList() else repeatDays,
+            isRecurring = effectiveDatesForSave.isEmpty() && repeatDays.isNotEmpty()
         )
-        if (com.nexalarm.app.util.AlarmTimeCalculator.nextTrigger(candidate) <= System.currentTimeMillis()) {
+        if (com.nexalarm.app.util.AlarmTimeCalculator.nextTrigger(candidate, zone = appZone) <= System.currentTimeMillis()) {
             ""
         } else {
             scheduler.getTimeUntilText(candidate, isAppEnglish)
@@ -315,96 +397,210 @@ private fun AlarmEditContent(
                         .padding(vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // One-tap quick schedule presets for effortless setup
-                    val quickPresets = remember(selectedFolderId, isAppEnglish) {
-                        buildList {
-                            if (selectedFolderId == null) {
-                                add(S.once to emptyList<Int>())
+                    // Pro 模式（非群組）採「依星期｜指定日期」互斥 2 選 1 切換，避免兩種排程同時攤開
+                    if (isPremium && selectedFolderId == null) {
+                        NexSegmentedRow(
+                            options = listOf(S.scheduleModeWeekdays, S.scheduleModeDates),
+                            selectedIndex = scheduleModeTab,
+                            onSelect = { idx ->
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                scheduleModeTab = idx
+                                dateError = false
+                                dateErrorMessage = null
+                                if (idx == 0) {
+                                    scheduledDates = emptyList()
+                                    scheduledDate = null
+                                } else {
+                                    repeatDays = emptyList()
+                                    isRecurring = false
+                                    if (!isEditing) keepAfterRinging = true
+                                }
+                            },
+                            modifier = Modifier.padding(horizontal = 14.dp),
+                        )
+                    }
+
+                    val showWeekdayControls = !isPremium || selectedFolderId != null || scheduleModeTab == 0
+                    val showProDateControls = isPremium && selectedFolderId == null && scheduleModeTab == 1
+
+                    if (showWeekdayControls) {
+                        // One-tap quick schedule presets for effortless setup
+                        val quickPresets = remember(selectedFolderId, isAppEnglish) {
+                            buildList {
+                                if (selectedFolderId == null) {
+                                    add(S.once to emptyList<Int>())
+                                }
+                                add(S.weekdays to listOf(1, 2, 3, 4, 5))
+                                add(S.weekend to listOf(6, 7))
+                                add(S.everyDay to listOf(1, 2, 3, 4, 5, 6, 7))
                             }
-                            add(S.weekdays to listOf(1, 2, 3, 4, 5))
-                            add(S.weekend to listOf(6, 7))
-                            add(S.everyDay to listOf(1, 2, 3, 4, 5, 6, 7))
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            quickPresets.forEach { (presetLabel, presetDays) ->
+                                val isSelectedPreset = scheduledDate == null && scheduledDates.isEmpty() && repeatDays.sorted() == presetDays
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(if (isSelectedPreset) AccentDim else DarkCard)
+                                        .border(
+                                            width = 1.dp,
+                                            color = if (isSelectedPreset) PrimaryBlue else DarkBorder.copy(alpha = 0.45f),
+                                            shape = RoundedCornerShape(999.dp)
+                                        )
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            scheduledDate = null
+                                            scheduledDates = emptyList()
+                                            dateError = false
+                                            repeatDays = presetDays
+                                            isRecurring = presetDays.isNotEmpty()
+                                        }
+                                        .padding(vertical = 7.dp, horizontal = 4.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = presetLabel,
+                                        fontSize = 12.sp,
+                                        fontWeight = if (isSelectedPreset) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = if (isSelectedPreset) PrimaryBlue else TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            (1..7).forEach { day ->
+                                val sel = day in repeatDays
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(40.dp)
+                                        .clip(RoundedCornerShape(NexCornerRadius.compact))
+                                        .background(if (sel) PrimaryBlue else DarkCard)
+                                        .border(
+                                            width = 1.dp,
+                                            color = if (sel) PrimaryBlue else DarkBorder.copy(alpha = 0.45f),
+                                            shape = RoundedCornerShape(NexCornerRadius.compact)
+                                        )
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            scheduledDate = null
+                                            scheduledDates = emptyList()
+                                            dateError = false
+                                            repeatDays = if (sel) repeatDays - day else repeatDays + day
+                                            isRecurring = repeatDays.isNotEmpty()
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = S.weekdayShort(day),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (sel) TextOnPrimary else TextSecondary
+                                    )
+                                }
+                            }
                         }
                     }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        quickPresets.forEach { (presetLabel, presetDays) ->
-                            val isSelectedPreset = scheduledDate == null && repeatDays.sorted() == presetDays
-                            Box(
+
+                    if (showProDateControls) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Row(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(if (isSelectedPreset) AccentDim else DarkCard)
-                                    .border(
-                                        width = 1.dp,
-                                        color = if (isSelectedPreset) PrimaryBlue else DarkBorder.copy(alpha = 0.45f),
-                                        shape = RoundedCornerShape(999.dp)
-                                    )
-                                    .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        scheduledDate = null
-                                        dateError = false
-                                        repeatDays = presetDays
-                                        isRecurring = presetDays.isNotEmpty()
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(NexCornerRadius.control))
+                                    .background(DarkCard)
+                                    .border(1.dp, DarkBorder.copy(alpha = 0.45f), RoundedCornerShape(NexCornerRadius.control))
+                                    .clickable { showMultiDatePicker = true }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = if (scheduledDates.isEmpty()) S.selectDates else S.selectedDatesCount(scheduledDates.size),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (scheduledDates.isEmpty()) TextSecondary else PrimaryBlue,
+                                )
+                                Icon(
+                                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = TextTertiary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+
+                            if (scheduledDates.isNotEmpty()) {
+                                val visibleChips = scheduledDates.take(6)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    visibleChips.forEach { iso ->
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .background(AccentDim)
+                                                .clickable {
+                                                    val next = scheduledDates - iso
+                                                    scheduledDates = next
+                                                    scheduledDate = next.firstOrNull()
+                                                }
+                                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                                        ) {
+                                            Text(
+                                                text = "${formatShortDateLabel(iso)} ×",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = PrimaryBlue,
+                                            )
+                                        }
                                     }
-                                    .padding(vertical = 7.dp, horizontal = 4.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = presetLabel,
-                                    fontSize = 12.sp,
-                                    fontWeight = if (isSelectedPreset) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = if (isSelectedPreset) PrimaryBlue else TextSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                    if (scheduledDates.size > visibleChips.size) {
+                                        Text(
+                                            text = "+${scheduledDates.size - visibleChips.size}",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = TextTertiary,
+                                        )
+                                    }
+                                }
                             }
+                        }
+
+                        if (dateError) {
+                            Text(
+                                text = dateErrorMessage ?: S.datePassed,
+                                color = DangerRed,
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(horizontal = 18.dp),
+                            )
                         }
                     }
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        (1..7).forEach { day ->
-                            val sel = day in repeatDays
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(40.dp)
-                                    .clip(RoundedCornerShape(NexCornerRadius.compact))
-                                    .background(if (sel) PrimaryBlue else DarkCard)
-                                    .border(
-                                        width = 1.dp,
-                                        color = if (sel) PrimaryBlue else DarkBorder.copy(alpha = 0.45f),
-                                        shape = RoundedCornerShape(NexCornerRadius.compact)
-                                    )
-                                    .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        scheduledDate = null
-                                        dateError = false
-                                        repeatDays = if (sel) repeatDays - day else repeatDays + day
-                                        isRecurring = repeatDays.isNotEmpty()
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = S.weekdayShort(day),
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (sel) TextOnPrimary else TextSecondary
-                                )
-                            }
-                        }
-                    }
-
-                    if (selectedFolderId == null) {
+                    // 免費版維持原本的單一指定日期列（零改動）
+                    if (!isPremium && selectedFolderId == null) {
                         EditDivider()
                         Row(
                             modifier = Modifier
@@ -434,6 +630,7 @@ private fun AlarmEditContent(
                                             .clip(RoundedCornerShape(6.dp))
                                             .clickable {
                                                 scheduledDate = null
+                                                scheduledDates = emptyList()
                                                 dateError = false
                                             }
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
@@ -547,6 +744,8 @@ private fun AlarmEditContent(
                                 onClick = {
                                     selectedFolderId = f.id
                                     scheduledDate = null
+                                    scheduledDates = emptyList()
+                                    scheduleModeTab = 0
                                     if (repeatDays.isEmpty()) {
                                         repeatDays = (1..7).toList()
                                         isRecurring = true

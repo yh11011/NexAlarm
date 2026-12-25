@@ -1,8 +1,8 @@
-<p align="center"><b>English</b> | <a href="README.zh-TW.md">繁體中文</a></p>
+<p align="center"><a href="README.md">中文</a> | <a href="README.zh-TW.md">繁體中文完整版</a></p>
 
 <p align="center"><img src="website/logo-full.png" alt="NexAlarm" width="320"></p>
 
-<h3 align="center">A reliability-first Android alarm clock: schedule groups, recurring alarms, focus mode, and AI integration</h3>
+<h3 align="center">以可靠度為核心的 Android 鬧鐘：排程群組、週期鬧鐘、專注模式與 AI 整合</h3>
 
 <p align="center">
   <a href="https://github.com/yh11011/NexAlarm/actions/workflows/ci.yml"><img alt="Android CI" src="https://github.com/yh11011/NexAlarm/actions/workflows/ci.yml/badge.svg"></a>
@@ -13,41 +13,41 @@
 </p>
 
 <p align="center">
-  <a href="http://nex11.me/NexAlarm/">Website</a> ·
-  <a href="#getting-started">Getting started</a> ·
-  <a href="docs/ARCHITECTURE.md">Architecture</a> ·
-  <a href="TESTING.md">Testing</a> ·
-  <a href="https://github.com/yh11011/NexAlarm/issues/new?template=bug_report.yml">Report an issue</a>
+  <a href="http://nex11.me/NexAlarm/">網站</a> ·
+  <a href="#快速開始">快速開始</a> ·
+  <a href="docs/ARCHITECTURE.md">系統架構</a> ·
+  <a href="TESTING.md">可靠度測試</a> ·
+  <a href="https://github.com/yh11011/NexAlarm/issues/new?template=bug_report.yml">回報問題</a>
 </p>
 
 ---
 
-## Overview
+## 專案總覽
 
-NexAlarm is more than an alarm CRUD demo. It tackles the hard parts of alarm engineering: Doze mode, process death, exact-alarm permission, reboot recovery, and honest user-facing fallbacks when the OS cannot guarantee on-time delivery.
+NexAlarm 不只是鬧鐘增刪改查範例，它正面處理鬧鐘工程最困難的部分：Doze 休眠模式、程序被殺、精準鬧鐘權限、重開機復原，以及當作業系統無法保證準時觸發時誠實告知使用者降級狀態。
 
-> **Distribution status (current version `1.2.0-beta.3`)**
-> The existing `v1.0.0-beta` asset is a historical debug build and is not presented as a verified release. A public download will return after the signed-release workflow and device verification are complete. See [Releasing](docs/RELEASING.md).
+> **發布狀態（目前版本 `1.2.0-beta.3`）**
+> 既有的 `v1.0.0-beta` 檔案是歷史 debug 建置，不作為已驗證發布版本。待正式簽章發布流程與實機驗證完成後，才會重新開放公開下載。詳見[發布流程](docs/RELEASING.md)。
 
-## Features
+## 功能特色
 
-| Area | Description |
+| 面向 | 說明 |
 | --- | --- |
-| ⏰ Alarms | One-time and weekday-recurring alarms; snooze, volume, vibration-only mode |
-| 📁 Schedule groups | Organize alarms into groups (folders); enable/disable or duplicate a whole group; protected system groups |
-| 🎯 Exact scheduling | Prefers `setAlarmClock()`; on Android 12+ without exact-alarm access, explicitly falls back to `setAndAllowWhileIdle()` and tells the user |
-| 🔁 Auto recovery | Reschedules after reboot, app upgrade, and timezone change |
-| 🛡️ Reliability checks | In-app checks and advice for notifications, exact alarms, full-screen intents, battery optimization |
-| 🧘 Meeting / focus mode | Quick Settings tile and focus schedules that adjust today's alarms without changing system DND |
-| ⏱️ Timer / stopwatch | Built-in timer and stopwatch with live-activity notifications |
-| 🧩 Home-screen widget | Desktop clock widget with multiple layout modes |
-| 🔗 Deep links | `nexalarm://add`, `delete`, `toggle_folder` for automation tools |
-| 🤖 AI / MCP | Premium: cloud alarms, per-phone scheduling reports, sync diagnostics. See [MCP docs](docs/mcp/README.md) |
-| 🎨 Look & locale | Traditional Chinese / English, light / dark, theme packs, selectable time zone |
-| ☁️ Account & cloud | Optional account, cloud sync, Crashlytics, Google Play Billing |
-| ⬆️ In-app updates | Beta update check, verified download, install confirmation |
+| ⏰ 鬧鐘 | 單次與每週重複鬧鐘；貪睡、音量、僅震動模式 |
+| 📁 排程群組 | 依群組（資料夾）整理鬧鐘；一鍵啟停或複製整組；系統保護群組 |
+| 🎯 精準排程 | 優先使用 `setAlarmClock()`；Android 12+ 缺精準權限時明確降級為 `setAndAllowWhileIdle()` 並提示使用者 |
+| 🔁 自動復原 | 重開機、App 升級與時區變更後自動重新排程 |
+| 🛡️ 可靠度檢查 | App 內檢查通知、精準鬧鐘、全螢幕意圖與電池最佳化並提供建議 |
+| 🧘 會議／專注模式 | 快速設定圖塊與專注排程，可在不動系統勿擾的情況下調整當日鬧鐘 |
+| ⏱️ 計時器／碼表 | 內建計時器與碼表，支援即時動態通知 |
+| 🧩 桌面小工具 | 多種版面模式的桌面時鐘小工具 |
+| 🔗 Deep Link | 支援 `nexalarm://add`、`delete`、`toggle_folder` 供自動化工具呼叫 |
+| 🤖 AI / MCP | Premium：雲端鬧鐘、各手機排程回報與同步診斷，詳見 [MCP 文件](docs/mcp/README.md) |
+| 🎨 外觀與語系 | 繁體中文／英文、深淺色、主題包與自訂時區 |
+| ☁️ 帳號與雲端 | 選用帳號登入、雲端同步、Crashlytics 與 Google Play Billing |
+| ⬆️ App 內更新 | Beta 更新檢查、驗簽下載與安裝確認 |
 
-## Alarm flow
+## 鬧鐘流程
 
 ```mermaid
 flowchart LR
@@ -56,89 +56,89 @@ flowchart LR
     Sched -->|"setAlarmClock / fallback"| AM["AlarmManager"]
     AM --> Rcv["AlarmReceiver"]
     Rcv --> Svc["Foreground AlarmService"]
-    Svc --> Ring["AlarmRingingActivity<br/>full-screen notification"]
-    Boot["BootReceiver<br/>boot / upgrade / timezone"] --> Sched
-    Sync["AlarmSyncWorker<br/>cloud sync"] --> Repo
+    Svc --> Ring["AlarmRingingActivity<br/>全螢幕通知"]
+    Boot["BootReceiver<br/>開機 / 升級 / 時區"] --> Sched
+    Sync["AlarmSyncWorker<br/>雲端同步"] --> Repo
 ```
 
-## Project structure
+## 專案結構
 
 ```text
 app/src/main/java/com/nexalarm/app/
-├── data/        Room database, repositories, sync, settings, auth
-├── ui/          Compose screens, components, theme
+├── data/        Room 資料庫、repositories、同步、設定、驗證
+├── ui/          Compose 畫面、元件、主題
 ├── viewmodel/   Alarm / Folder / Timer / Stopwatch ViewModels
-├── service/     AlarmService, meeting tile, timer & stopwatch live activities
-├── receiver/    AlarmReceiver, BootReceiver, FocusModeReceiver
-├── worker/      WorkManager cloud sync
-├── widget/      Desktop clock widget
-├── update/      In-app updates
-└── util/        Scheduler, time math, reliability checks, deep links, billing
+├── service/     AlarmService、會議圖塊、計時器與碼表即時動態
+├── receiver/    AlarmReceiver、BootReceiver、FocusModeReceiver
+├── worker/      WorkManager 雲端同步
+├── widget/      桌面時鐘小工具
+├── update/      App 內更新
+└── util/        排程器、時間計算、可靠度檢查、Deep Link、計費
 ```
 
-Stack: Kotlin, Jetpack Compose + Material 3, MVVM, Room (schema v9), AlarmManager, WorkManager, Firebase (optional). See [ARCHITECTURE.md](docs/ARCHITECTURE.md) and [PROJECT_MAP.md](PROJECT_MAP.md).
+技術棧：Kotlin、Jetpack Compose + Material 3、MVVM、Room（schema v9，後續版本請以程式碼為準）、AlarmManager、WorkManager、Firebase（選用）。詳見 [ARCHITECTURE.md](docs/ARCHITECTURE.md) 與 [PROJECT_MAP.md](PROJECT_MAP.md)。
 
-## Getting started
+## 快速開始
 
-**Requirements:** JDK 17 and an Android SDK that can compile API 36. The app supports Android 8.0 (API 26) and above.
+**環境需求：** JDK 17 與可編譯 API 36 的 Android SDK；支援 Android 8.0（API 26）以上。
 
 ```powershell
-.\gradlew.bat :app:assembleDebug        # build the debug APK
+.\gradlew.bat :app:assembleDebug        # 建置 debug APK
 .\gradlew.bat :app:lintDebug            # Android lint
-.\gradlew.bat :app:testDebugUnitTest    # JVM unit tests
-.\gradlew.bat :app:installDebug         # in-place update (preserves user data)
+.\gradlew.bat :app:testDebugUnitTest    # JVM 單元測試
+.\gradlew.bat :app:installDebug         # 原地覆蓋更新（保留使用者資料）
 ```
 
-On macOS/Linux use `./gradlew`. Firebase-enabled builds use `app/google-services.json`; never commit private credentials or signing material.
+macOS／Linux 請改用 `./gradlew`。啟用 Firebase 的建置使用 `app/google-services.json`；嚴禁提交私人憑證或簽章材料。
 
 > [!WARNING]
-> `:app:connectedDebugAndroidTest` must **only** run on an emulator or a dedicated empty test device — never on a personal phone, since it can wipe or mutate alarms and data. On physical devices use only in-place updates (`installDebug` / `adb install -r`).
+> `:app:connectedDebugAndroidTest` **僅能**於模擬器或專用空白測試機執行——嚴禁在個人手機執行，以免清空或改動鬧鐘與資料。實體手機一律只允許原地更新（`installDebug` / `adb install -r`）。
 
-## Deep link example
+## Deep Link 範例
 
 ```powershell
-# Quote URIs containing & in PowerShell
+# PowerShell 中含 & 的 URI 須加上引號
 adb shell am start -a android.intent.action.VIEW -d "nexalarm://add?..."
 ```
 
-See [DeepLinkHandler.kt](app/src/main/java/com/nexalarm/app/util/DeepLinkHandler.kt) for the parameters.
+參數詳見 [DeepLinkHandler.kt](app/src/main/java/com/nexalarm/app/util/DeepLinkHandler.kt)。
 
-## Reliability verification
+## 可靠度驗證
 
-The repository defines 14 instrumented scenarios: screen-off, locked device, synthetic Doze, process kill, kill-9, DND, Battery Saver, silent/vibration modes, concurrent alarms, alarm-queue inspection, and long idle.
+儲存庫定義了 14 個儀表化情境：螢幕關閉、裝置鎖定、模擬 Doze、程序被殺、`kill-9`、勿擾、省電、靜音／震動模式、同時鬧鐘、鬧鐘佇列檢查與長時間閒置。
 
-| Level | What is observed |
+| 等級 | 觀察項目 |
 | --- | --- |
-| Level 0 | The broadcast receiver fired |
-| Level 1 | The foreground service and sound/vibration path ran |
-| Level 2 | Timing, service lifetime, crash, volume, and notification/full-screen checks met the threshold |
+| Level 0 | 廣播 receiver 已觸發 |
+| Level 1 | 前景服務與音效／震動路徑已執行 |
+| Level 2 | 延遲、服務存活時間、無崩潰、音量與通知／全螢幕檢查皆達標 |
 
-Failures are classified as missed, late, silent, crashed, or system-delayed. These are **test definitions, not a claim that every scenario passes**; the March 2026 exploratory runs contain early triggers and false rings and are treated as diagnostic evidence. See [TESTING.md](TESTING.md) and [archived results](docs/testing/results/README.md).
+失敗分類包含漏響、遲響、無聲、崩潰與系統延遲。這些是**測試定義，不代表所有情境皆已通過**；2026 年 3 月探索性測試包含提早觸發與誤響，僅作診斷證據。詳見 [TESTING.md](TESTING.md) 與[封存結果](docs/testing/results/README.md)。
 
-## Verified vs. not yet verified
+## 已驗證 vs. 尚未驗證
 
-| ✅ Confirmed in this repository | ⏳ Not yet established |
+| ✅ 本儲存庫已確認 | ⏳ 尚未建立實證 |
 | --- | --- |
-| CI requires lint, unit tests, and debug assembly | A clean rerun of all 14 scenarios on the current commit |
-| 14 reliability scenarios exist in test source | A multi-device / OEM matrix (vendor battery management) |
-| Exact/inexact scheduling branches, boot receiver, foreground service, and Room migrations are in source | A signed beta APK with published checksum |
-| Historical device results are preserved with their failures | Google Play review and store release |
-| | End-to-end verification of account, sync, billing, and Crashlytics |
+| CI 強制執行 lint、單元測試與 debug 建置 | 目前 commit 下全數 14 情境的乾淨重跑 |
+| 測試原始碼含 14 個可靠度情境 | 多裝置／OEM 矩陣（各廠牌電池管理） |
+| 原始碼含精準／降級排程分支、boot receiver、前景服務與 Room migration | 含公開校驗碼的已簽章 beta APK |
+| 保留歷史裝置結果與失敗案例 | Google Play 審查與商店上架 |
+| | 帳號、同步、計費與 Crashlytics 的端對端驗證 |
 
-## AI-assisted development
+## AI 輔助開發
 
-NexAlarm uses AI tools to accelerate implementation, review, documentation, and debugging. Output is not assumed correct: changes are checked against Android behavior, reviewed in source, and validated with lint, tests, CI, and physical-device testing where needed. Known gaps are documented. **AI-assisted development, human-verified engineering.**
+NexAlarm 使用 AI 工具加速實作、審查、文件與除錯，但不假設 AI 輸出必然正確：所有變更皆對照 Android 行為、人工審查原始碼，並視需要透過 lint、測試、CI 與實機驗證。已知缺口皆據實記錄。**AI 輔助開發，人類驗證工程。**
 
-## Documentation
+## 相關文件
 
-- [Architecture](docs/ARCHITECTURE.md) · [Releasing](docs/RELEASING.md) · [Roadmap](docs/ROADMAP.md)
-- [Testing](TESTING.md) · [MCP integration](docs/mcp/README.md) · [Engineering journey](docs/ENGINEERING_JOURNEY.md)
-- [Firebase setup](FIREBASE_SETUP.md) · [Privacy policy](PRIVACY_POLICY.md) · [Changelog](CHANGELOG.md)
+- [系統架構](docs/ARCHITECTURE.md) · [發布流程](docs/RELEASING.md) · [路線圖](docs/ROADMAP.md)
+- [可靠度測試](TESTING.md) · [MCP 整合](docs/mcp/README.md) · [工程歷程](docs/ENGINEERING_JOURNEY.md)
+- [Firebase 設定](FIREBASE_SETUP.md) · [隱私政策](PRIVACY_POLICY.md) · [更新日誌](CHANGELOG.md)
 
-## Contributing & security
+## 貢獻與資安
 
-Small, evidence-backed pull requests are welcome; read [CONTRIBUTING.md](CONTRIBUTING.md) first. Report vulnerabilities privately per [SECURITY.md](SECURITY.md).
+歡迎範圍精簡、附有實證的 pull request，提交前請先閱讀 [CONTRIBUTING.md](CONTRIBUTING.md)。資安漏洞請依 [SECURITY.md](SECURITY.md) 私密通報。
 
-## License
+## 授權
 
-Licensed under the [MIT License](LICENSE).
+採 [MIT License](LICENSE) 授權。

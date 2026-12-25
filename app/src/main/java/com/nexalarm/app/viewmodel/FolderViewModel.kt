@@ -12,6 +12,8 @@ import com.nexalarm.app.data.repository.FolderRepository
 import com.nexalarm.app.ui.theme.S
 import com.nexalarm.app.util.AlarmScheduler
 import com.nexalarm.app.util.FeatureFlags
+import com.nexalarm.app.util.FolderScheduleController
+import com.nexalarm.app.util.FolderScheduleEngine
 import com.nexalarm.app.util.ScheduleGroupDuplicator
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -39,21 +41,107 @@ class FolderViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun addFolder(name: String, color: String = "#1A73E8", emoji: String = "calendar") {
+    fun addFolder(
+        name: String,
+        color: String = "#1A73E8",
+        emoji: String = "calendar",
+        autoScheduleEnabled: Boolean = false,
+        autoActiveDays: List<Int> = emptyList(),
+        autoScheduleMode: String = FolderScheduleEngine.MODE_WEEKDAYS,
+        autoActiveDates: List<String> = emptyList(),
+    ) {
         viewModelScope.launch {
             val count = repository.getUserFolderCount()
             if (!FeatureFlags.canCreateFolder(count)) {
                 _errorMessage.emit(S.folderLimitReached)
                 return@launch
             }
+            val now = System.currentTimeMillis()
+            val normalizedMode = FolderScheduleEngine.normalizeMode(autoScheduleMode)
+            val normalizedDays = FolderScheduleEngine.normalizeDays(autoActiveDays)
+            val normalizedDates = FolderScheduleEngine.normalizeDates(autoActiveDates)
+            val effectiveAuto = autoScheduleEnabled && if (normalizedMode == FolderScheduleEngine.MODE_DATES) {
+                normalizedDates.isNotEmpty()
+            } else {
+                normalizedDays.isNotEmpty()
+            }
+            val tz = FolderScheduleController.resolveTimeZone(settings)
+            val initialEnabled = if (effectiveAuto) {
+                if (normalizedMode == FolderScheduleEngine.MODE_DATES) {
+                    FolderScheduleEngine.isFolderActiveOnDatesAt(normalizedDates, now, tz)
+                } else {
+                    FolderScheduleEngine.isFolderActiveAt(normalizedDays, now, tz)
+                }
+            } else {
+                true
+            }
             repository.insert(
                 FolderEntity(
                     name = name,
                     color = color,
                     emoji = emoji,
-                    updatedAt = System.currentTimeMillis()
+                    isEnabled = initialEnabled,
+                    updatedAt = now,
+                    autoScheduleEnabled = effectiveAuto,
+                    autoScheduleMode = normalizedMode,
+                    autoActiveDays = if (effectiveAuto && normalizedMode == FolderScheduleEngine.MODE_WEEKDAYS) normalizedDays else emptyList(),
+                    autoActiveDates = if (effectiveAuto && normalizedMode == FolderScheduleEngine.MODE_DATES) normalizedDates else emptyList(),
+                    autoLastEvaluatedAt = if (effectiveAuto) now else 0L,
                 )
             )
+            if (effectiveAuto) {
+                FolderScheduleController.scheduleNextTransition(getApplication(), now)
+            }
+            triggerSync()
+        }
+    }
+
+    fun updateFolderAutoSchedule(
+        folderId: Long,
+        enabled: Boolean,
+        activeDays: List<Int>,
+        mode: String = FolderScheduleEngine.MODE_WEEKDAYS,
+        activeDates: List<String> = emptyList(),
+    ) {
+        viewModelScope.launch {
+            val folder = repository.getFolderById(folderId) ?: return@launch
+            if (folder.isSystem) return@launch
+            val now = System.currentTimeMillis()
+            val normalizedMode = FolderScheduleEngine.normalizeMode(mode)
+            val normalizedDays = FolderScheduleEngine.normalizeDays(activeDays)
+            val normalizedDates = FolderScheduleEngine.normalizeDates(activeDates)
+            val effectiveAuto = enabled && if (normalizedMode == FolderScheduleEngine.MODE_DATES) {
+                normalizedDates.isNotEmpty()
+            } else {
+                normalizedDays.isNotEmpty()
+            }
+            val tz = FolderScheduleController.resolveTimeZone(settings)
+            val newEnabled = if (effectiveAuto) {
+                if (normalizedMode == FolderScheduleEngine.MODE_DATES) {
+                    FolderScheduleEngine.isFolderActiveOnDatesAt(normalizedDates, now, tz)
+                } else {
+                    FolderScheduleEngine.isFolderActiveAt(normalizedDays, now, tz)
+                }
+            } else {
+                folder.isEnabled
+            }
+            repository.updateAutoSchedule(
+                id = folderId,
+                autoScheduleEnabled = effectiveAuto,
+                autoScheduleMode = normalizedMode,
+                autoActiveDays = if (effectiveAuto && normalizedMode == FolderScheduleEngine.MODE_WEEKDAYS) normalizedDays else emptyList(),
+                autoActiveDates = if (effectiveAuto && normalizedMode == FolderScheduleEngine.MODE_DATES) normalizedDates else emptyList(),
+                isEnabled = newEnabled,
+                updatedAt = now,
+                autoLastEvaluatedAt = if (effectiveAuto) now else 0L,
+            )
+            if (newEnabled != folder.isEnabled) {
+                val alarms = alarmDao.getActiveAlarmsByFolder(folderId)
+                for (alarm in alarms) {
+                    scheduler.schedule(alarm, folderEnabled = newEnabled, folderUpdatedAt = now)
+                }
+            }
+            FolderScheduleController.scheduleNextTransition(getApplication(), now)
             triggerSync()
         }
     }
@@ -124,6 +212,11 @@ class FolderViewModel(application: Application) : AndroidViewModel(application) 
                         clientId = newClientId,
                         updatedAt = now,
                         isDeleted = false,
+                        autoScheduleEnabled = false,
+                        autoScheduleMode = FolderScheduleEngine.MODE_WEEKDAYS,
+                        autoActiveDays = emptyList(),
+                        autoActiveDates = emptyList(),
+                        autoLastEvaluatedAt = 0L,
                     )
                 )
                 val copy = ScheduleGroupDuplicator.copy(
@@ -150,10 +243,13 @@ class FolderViewModel(application: Application) : AndroidViewModel(application) 
             val folder = repository.getFolderById(folderId) ?: return@launch
             val newEnabled = !folder.isEnabled
             val now = System.currentTimeMillis()
-            repository.setEnabled(folderId, newEnabled, now)
+            repository.setEnabledWithAutoEval(folderId, newEnabled, now, autoLastEvaluatedAt = now)
             val alarms = alarmDao.getActiveAlarmsByFolder(folderId)
             for (alarm in alarms) {
                 scheduler.schedule(alarm, folderEnabled = newEnabled, folderUpdatedAt = now)
+            }
+            if (folder.autoScheduleEnabled) {
+                FolderScheduleController.scheduleNextTransition(getApplication(), now)
             }
             triggerSync()
         }

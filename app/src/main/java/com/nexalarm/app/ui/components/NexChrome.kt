@@ -390,6 +390,7 @@ fun NexThemedFab(
         FabContainerStyle.CIRCLE -> CircleShape
         FabContainerStyle.PAW_BADGE -> RoundedCornerShape(22.dp)
         FabContainerStyle.CHAMFERED_ARCH -> CutCornerShape(12.dp)
+        FabContainerStyle.INK_SEAL -> RoundedCornerShape(10.dp)
         FabContainerStyle.ROUNDED_SQUARE -> RoundedCornerShape(16.dp)
     }
     val frameBorder = when (icons.fabStyle) {
@@ -401,6 +402,11 @@ fun NexThemedFab(
         FabContainerStyle.CHAMFERED_ARCH -> Modifier.border(
             width = 1.2.dp,
             color = palette.textPrimary.copy(alpha = 0.35f),
+            shape = fabShape,
+        )
+        FabContainerStyle.INK_SEAL -> Modifier.border(
+            width = 1.4.dp,
+            color = palette.onPrimary.copy(alpha = 0.55f),
             shape = fabShape,
         )
         else -> Modifier

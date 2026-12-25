@@ -43,7 +43,7 @@ fun MeetingModeCard(settingsManager: SettingsManager) {
     var editingSchedule by remember { mutableStateOf<FocusSchedule?>(null) }
 
     fun refreshState() {
-        focusMode = FocusModeScheduler.syncIfNeeded(context)
+        focusMode = FocusModeScheduler.syncAndSchedule(context)
         schedules = settingsManager.focusSchedules
         nextTransition = FocusModeScheduler.getNextTransition(context)
         inScheduledWindow = FocusModeScheduler.isCurrentlyInScheduledWindow(context)
@@ -57,6 +57,15 @@ fun MeetingModeCard(settingsManager: SettingsManager) {
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(nextTransition?.triggerAtMillis) {
+        val triggerAt = nextTransition?.triggerAtMillis ?: return@LaunchedEffect
+        val waitMs = triggerAt - System.currentTimeMillis()
+        if (waitMs in -5_000L..(24L * 60L * 60L * 1000L)) {
+            kotlinx.coroutines.delay((waitMs + 300L).coerceAtLeast(300L))
+            refreshState()
+        }
     }
 
     Column(
@@ -91,7 +100,7 @@ fun MeetingModeCard(settingsManager: SettingsManager) {
                     fontSize = 13.sp,
                     color = TextSecondary,
                 )
-                val statusHint = buildStatusHint(
+                val statusHint = buildFocusStatusHint(
                     focusMode = focusMode,
                     inScheduledWindow = inScheduledWindow,
                     nextTransition = nextTransition,
@@ -283,14 +292,14 @@ private fun FocusScheduleRow(
     }
 }
 
-private fun formatRepeatDaysSummary(days: Set<Int>): String = when (days) {
+internal fun formatRepeatDaysSummary(days: Set<Int>): String = when (days) {
     FocusSchedule.ALL_DAYS -> S.everyDay
     FocusSchedule.WEEKDAYS -> S.weekdays
     FocusSchedule.WEEKEND -> S.weekend
     else -> days.sorted().joinToString("、") { S.weekdayName(it) }
 }
 
-private fun buildStatusHint(
+internal fun buildFocusStatusHint(
     focusMode: Boolean,
     inScheduledWindow: Boolean,
     nextTransition: com.nexalarm.app.util.FocusScheduleEngine.ScheduledTransition?,

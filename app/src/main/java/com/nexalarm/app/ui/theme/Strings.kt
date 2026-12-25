@@ -19,7 +19,7 @@ object S {
         "registered" -> if (isAppEnglish) "Phone registered; syncing alarms and reports" else "手機已註冊，正在同步鬧鐘與回報"
         "success" -> if (isAppEnglish) "Phone and alarm status synchronized" else "手機與鬧鐘狀態已同步"
         "login_required" -> if (isAppEnglish) "Login expired; sign in again" else "登入已失效，請重新登入"
-        "premium_required" -> if (isAppEnglish) "Cloud synchronization requires account Premium" else "帳號需要 Premium 才能使用雲端同步"
+        "premium_required" -> if (isAppEnglish) "Cloud synchronization requires Pro" else "帳號需要 Pro 方案才能使用雲端同步"
         "registration_conflict" -> if (isAppEnglish) "Phone registration conflicts; sign out and sign in again" else "手機註冊衝突，請登出再登入"
         "network_error" -> if (isAppEnglish) "Sync failed; check the network and retry" else "同步失敗，請檢查網路並重試"
         else -> if (isAppEnglish) "No synchronization confirmed; sign in and sync" else "尚未確認同步，請登入並立即同步"
@@ -42,7 +42,7 @@ object S {
     // Navigation & Screen titles
     val home: String get() = if (isAppEnglish) "Home" else "首頁"
     val alarm: String get() = if (isAppEnglish) "Alarm" else "鬧鐘"
-    val folders: String get() = if (isAppEnglish) "Schedule groups" else "行程群組"
+    val folders: String get() = if (isAppEnglish) "Schedule groups" else "組合"
     val stopwatch: String get() = if (isAppEnglish) "Stopwatch" else "碼錶"
     val timer: String get() = if (isAppEnglish) "Timer" else "計時"
     val settings: String get() = if (isAppEnglish) "Settings" else "設定"
@@ -81,8 +81,8 @@ object S {
     val newAlarm: String get() = if (isAppEnglish) "New Alarm" else "新增鬧鐘"
     val save: String get() = if (isAppEnglish) "Save" else "儲存"
     val alarmLabelField: String get() = if (isAppEnglish) "Label" else "標籤"
-    val folderLabel: String get() = if (isAppEnglish) "Schedule group" else "行程群組"
-    val folderNameHint: String get() = if (isAppEnglish) "Group name (e.g. Morning shift)" else "群組名稱（例如：早班、課表）"
+    val folderLabel: String get() = if (isAppEnglish) "Schedule group" else "組合"
+    val folderNameHint: String get() = if (isAppEnglish) "Group name (e.g. Morning shift)" else "組合名稱（例如：早班、課表）"
     val scheduleSection: String get() = if (isAppEnglish) "Schedule" else "排程"
     val soundAndAlertSection: String get() = if (isAppEnglish) "Sound & Snooze" else "鈴聲與貪睡"
     val repeatDaysLabel: String get() = if (isAppEnglish) "Repeat days" else "重複日"
@@ -151,6 +151,9 @@ object S {
     val settingsCloudSection: String get() = if (isAppEnglish) "Sync & Maintenance" else "同步與維護"
     val language: String get() = if (isAppEnglish) "Language" else "語言"
     val theme: String get() = if (isAppEnglish) "Theme" else "主題"
+    val themePersonalization: String get() = if (isAppEnglish) "Theme & Personalization" else "主題與個人化"
+    val themePersonalizationDesc: String get() = if (isAppEnglish) "Choose curated themes and preview ringing screens" else "切換精選造型主題與預覽響鈴畫面"
+    val themeCuratedSection: String get() = if (isAppEnglish) "Curated Themes" else "精選造型主題"
     val themeClassicSection: String get() = if (isAppEnglish) "Classic Solid" else "經典純色"
     val themeSkinPackSection: String get() = if (isAppEnglish) "Theme Skin Packs (Full Visual Kit)" else "造型主題包（全套視覺素材）"
     val themeSkinPackBadge: String get() = if (isAppEnglish) "Full Skin" else "全套造型"
@@ -175,14 +178,14 @@ object S {
     val timezoneReset: String get() = if (isAppEnglish) "Reset to System" else "重置為系統時區"
 
     // Folders / Schedule groups
-    val newFolder: String get() = if (isAppEnglish) "New schedule group" else "新增行程群組"
-    val customFolders: String get() = if (isAppEnglish) "Schedule groups" else "行程群組"
-    val noFoldersYet: String get() = if (isAppEnglish) "No schedule groups yet" else "尚無行程群組"
-    val emptyFolder: String get() = if (isAppEnglish) "This schedule group has no alarms" else "此行程群組尚無鬧鐘"
-    val groupPausedHint: String get() = if (isAppEnglish) "Group is paused — alarms inside will not ring" else "此群組已停用，組內鬧鐘暫不響鈴"
-    val deleteFolder: String get() = if (isAppEnglish) "Delete schedule group" else "刪除行程群組"
-    val duplicateFolder: String get() = if (isAppEnglish) "Duplicate schedule group" else "複製行程群組"
-    val folderActions: String get() = if (isAppEnglish) "Schedule group actions" else "行程群組操作"
+    val newFolder: String get() = if (isAppEnglish) "New schedule group" else "新增組合"
+    val customFolders: String get() = if (isAppEnglish) "Schedule groups" else "組合"
+    val noFoldersYet: String get() = if (isAppEnglish) "No schedule groups yet" else "尚無組合"
+    val emptyFolder: String get() = if (isAppEnglish) "This schedule group has no alarms" else "此組合尚無鬧鐘"
+    val groupPausedHint: String get() = if (isAppEnglish) "Group is paused — alarms inside will not ring" else "此組合已停用，組內鬧鐘暫不響鈴"
+    val deleteFolder: String get() = if (isAppEnglish) "Delete schedule group" else "刪除組合"
+    val duplicateFolder: String get() = if (isAppEnglish) "Duplicate schedule group" else "複製組合"
+    val folderActions: String get() = if (isAppEnglish) "Schedule group actions" else "組合操作"
     fun folderCopyName(name: String, suffix: Int? = null): String = if (isAppEnglish) {
         if (suffix == null) "$name copy" else "$name copy $suffix"
     } else {
@@ -191,14 +194,14 @@ object S {
     val duplicateFolderAlarmLimit: String get() = if (isAppEnglish) {
         "There is not enough alarm quota to duplicate this schedule group."
     } else {
-        "剩餘鬧鐘額度不足，無法複製此行程群組。"
+        "剩餘鬧鐘額度不足，無法複製此組合。"
     }
     fun deleteFolderMessage(name: String, alarmCount: Int): String = if (isAppEnglish) {
         "Delete \"$name\" and its $alarmCount alarms permanently?"
     } else {
         "確定要永久刪除「$name」及其中 $alarmCount 個鬧鐘嗎？"
     }
-    val folderLimitReached: String get() = if (isAppEnglish) "Group limit reached. Upgrade to Premium for unlimited groups." else "行程群組已達上限，升級付費版可建立無限群組"
+    val folderLimitReached: String get() = if (isAppEnglish) "Group limit reached. Upgrade to Pro for unlimited groups." else "組合已達上限，升級 Pro 方案可建立無限組合"
     fun alarmCount(count: Int): String = if (isAppEnglish) "$count alarms" else "$count 個鬧鐘"
     fun folderQuota(used: Int, max: Int): String =
         if (isAppEnglish) "$used / $max groups used" else "已使用 $used / $max 組"
@@ -227,8 +230,23 @@ object S {
     val homeNoActiveAlarm: String get() = if (isAppEnglish) "No alarms set" else "尚未設定鬧鐘"
     fun homeActiveCount(n: Int): String = if (isAppEnglish) "$n active" else "$n 個已啟用"
     val homeActiveAlarmsLabel: String get() = if (isAppEnglish) "Active alarms" else "啟用中鬧鐘"
-    val homeActiveGroupsLabel: String get() = if (isAppEnglish) "Active groups" else "啟用中群組"
+    val homeActiveGroupsLabel: String get() = if (isAppEnglish) "Active groups" else "啟用中組合"
+    val statusActive: String get() = if (isAppEnglish) "Active" else "啟用中"
+    val statusInactive: String get() = if (isAppEnglish) "Inactive" else "未啟用"
+    fun statusSummaryPair(active: Int, inactive: Int): String =
+        if (isAppEnglish) "Active $active · Inactive $inactive" else "啟用中 $active · 未啟用 $inactive"
+    val homeStandaloneAlarmsTitle: String get() = if (isAppEnglish) "Standalone alarms" else "獨立鬧鐘"
+    val homeGroupsTitle: String get() = if (isAppEnglish) "Schedule groups" else "組合"
+    val homeNoStandaloneAlarms: String get() = if (isAppEnglish) "No standalone alarms yet" else "尚無獨立鬧鐘"
     val goToAlarms: String get() = if (isAppEnglish) "Manage alarms" else "管理所有鬧鐘"
+    val goToGroups: String get() = if (isAppEnglish) "Manage groups" else "管理組合"
+    val viewAll: String get() = if (isAppEnglish) "View all" else "查看全部"
+    val openFullPage: String get() = if (isAppEnglish) "Open details" else "前往詳細頁面"
+    val manageSchedules: String get() = if (isAppEnglish) "Manage schedules" else "管理全部排程"
+    val statusOn: String get() = if (isAppEnglish) "On" else "已開啟"
+    val statusOff: String get() = if (isAppEnglish) "Off" else "已關閉"
+    fun focusScheduleCount(n: Int): String =
+        if (isAppEnglish) "$n schedule${if (n == 1) "" else "s"}" else "$n 組排程"
 
     fun dayPeriodLabel(hour: Int): String = when (hour) {
         in 5..8 -> if (isAppEnglish) "Dawn" else "清晨"
@@ -262,22 +280,22 @@ object S {
     // Account screen
     val currentPlan: String get() = if (isAppEnglish) "Current Plan" else "目前方案"
     val freePlan: String get() = if (isAppEnglish) "Free" else "免費版"
-    val premiumPlan: String get() = if (isAppEnglish) "Premium" else "付費版"
-    val upgradeToPremium: String get() = if (isAppEnglish) "Upgrade to Premium" else "升級付費版"
-    val deactivatePremium: String get() = if (isAppEnglish) "Deactivate Premium" else "停用付費版"
-    val unlimitedFolders: String get() = if (isAppEnglish) "Unlimited schedule groups" else "無限行程群組"
+    val premiumPlan: String get() = if (isAppEnglish) "Pro" else "Pro 方案"
+    val upgradeToPremium: String get() = if (isAppEnglish) "Upgrade to Pro" else "升級 Pro 方案"
+    val deactivatePremium: String get() = if (isAppEnglish) "Deactivate Pro" else "停用 Pro 方案"
+    val unlimitedFolders: String get() = if (isAppEnglish) "Unlimited schedule groups" else "無限組合"
     val unlimitedAlarms: String get() = if (isAppEnglish) "Unlimited alarms" else "無限鬧鐘數量"
     val cloudBackupRestore: String get() = if (isAppEnglish) "Cross-device cloud sync" else "跨裝置雲端同步"
     val prioritySupport: String get() = if (isAppEnglish) "Priority support" else "優先客服支援"
-    val premiumFeatures: String get() = if (isAppEnglish) "Premium benefits" else "Premium 專屬權益"
+    val premiumFeatures: String get() = if (isAppEnglish) "Pro benefits" else "Pro 方案專屬權益"
     val alarmTimeDuplicate: String get() = if (isAppEnglish)
         "An alarm already exists at this time in the same group."
     else
-        "此行程群組已有相同時間的鬧鐘，請選擇不同時間"
+        "此組合已有相同時間的鬧鐘，請選擇不同時間"
     val alarmLimitReached: String get() = if (isAppEnglish)
-        "Alarm limit reached (${com.nexalarm.app.util.FeatureFlags.FREE_ALARM_LIMIT}). Upgrade to Premium for unlimited alarms."
+        "Alarm limit reached (${com.nexalarm.app.util.FeatureFlags.FREE_ALARM_LIMIT}). Upgrade to Pro for unlimited alarms."
     else
-        "鬧鐘已達上限（${com.nexalarm.app.util.FeatureFlags.FREE_ALARM_LIMIT} 個），升級付費版可建立無限鬧鐘"
+        "鬧鐘已達上限（${com.nexalarm.app.util.FeatureFlags.FREE_ALARM_LIMIT} 個），升級 Pro 方案可建立無限鬧鐘"
     fun alarmUsage(used: Int, limit: Int): String =
         if (isAppEnglish) "$used / $limit alarms" else "$used / $limit 個鬧鐘"
     val premiumUnlocked: String get() = if (isAppEnglish) "All features unlocked permanently" else "已解鎖所有進階功能與雲端同步"
@@ -292,7 +310,7 @@ object S {
     val skip: String get() = if (isAppEnglish) "Skip" else "跳過"
     val logout: String get() = if (isAppEnglish) "Sign out" else "登出"
     val loginTitle: String get() = if (isAppEnglish) "Account" else "帳號登入"
-    val loginWelcome: String get() = if (isAppEnglish) "Sign in to sync your alarms and schedule groups across devices." else "登入帳號即可跨裝置同步鬧鐘與行程群組。"
+    val loginWelcome: String get() = if (isAppEnglish) "Sign in to sync your alarms and schedule groups across devices." else "登入帳號即可跨裝置同步鬧鐘與組合。"
     val usernameOrEmail: String get() = if (isAppEnglish) "Username or Email" else "帳號或 Email"
     val password: String get() = if (isAppEnglish) "Password" else "密碼"
     val displayNameOptional: String get() = if (isAppEnglish) "Display Name (optional)" else "顯示名稱（選填）"
@@ -317,7 +335,7 @@ object S {
     val promoCodeHint: String get() = if (isAppEnglish) "Have a promo code? Enter it below, or purchase via Google Play." else "輸入優惠碼直接啟用，或透過 Google Play 購買。"
     val applyPromo: String get() = if (isAppEnglish) "Apply Promo Code" else "套用優惠碼"
     val buyWithGooglePlay: String get() = if (isAppEnglish) "Purchase via Google Play" else "透過 Google Play 購買"
-    val promoSuccess: String get() = if (isAppEnglish) "Promo code applied! Premium activated." else "優惠碼套用成功，已升級付費版！"
+    val promoSuccess: String get() = if (isAppEnglish) "Promo code applied! Pro activated." else "優惠碼套用成功，已升級 Pro 方案！"
     val promoCodeInvalid: String get() = if (isAppEnglish) "Invalid promo code." else "優惠碼無效，請確認後再試。"
     val promoCodeEmpty: String get() = if (isAppEnglish) "Please enter a promo code." else "請輸入優惠碼。"
     val validating: String get() = if (isAppEnglish) "Validating…" else "驗證中…"
@@ -352,6 +370,22 @@ object S {
     fun focusNextOff(time: String): String =
         if (isAppEnglish) "Turns off at $time" else "將於 $time 自動關閉"
 
+    // 行程群組（資料夾）自動開啟日期
+    val folderAutoSchedule: String get() = if (isAppEnglish) "Auto-enable days" else "自動開啟日期"
+    val folderAutoScheduleDesc: String get() = if (isAppEnglish) "Automatically enable or disable this group by weekday" else "依星期自動開啟或關閉此組合"
+    val folderAutoScheduleOff: String get() = if (isAppEnglish) "Off (manual)" else "未設定（手動控制）"
+    fun folderAutoScheduleBadge(daysSummary: String): String =
+        if (isAppEnglish) "Auto: $daysSummary" else "自動：$daysSummary"
+    fun folderAutoScheduleSummary(activeDaysSummary: String): String =
+        if (isAppEnglish) {
+            "Auto-enables at 00:00 on $activeDaysSummary, disables on other days"
+        } else {
+            "於$activeDaysSummary 00:00 自動開啟，其餘日期自動關閉"
+        }
+    val folderAutoScheduleAllDaysHint: String get() = if (isAppEnglish) "Stays enabled every day" else "每天皆會保持開啟"
+    val folderAutoScheduleManualHint: String get() = if (isAppEnglish) "Manual toggles stay active until 00:00 the next day" else "當日手動切換會保留至隔日 00:00 恢復自動排程"
+    val folderAutoScheduleSelectDayError: String get() = if (isAppEnglish) "Select at least one day, or turn off auto-enable." else "請至少選擇一天，或關閉自動排程。"
+
     val alarmDate: String get() = if (isAppEnglish) "Specific date" else "指定日期"
     val nextOccurrence: String get() = if (isAppEnglish) "Next occurrence" else "自動（下一次此時間）"
     val clearDate: String get() = if (isAppEnglish) "Clear" else "清除"
@@ -362,6 +396,8 @@ object S {
     val aiAuthorizedClients: String get() = if (isAppEnglish) "Authorized assistants" else "已授權 AI 助理"
     val aiRefreshStatus: String get() = if (isAppEnglish) "Refresh" else "重新整理"
     val aiRevoke: String get() = if (isAppEnglish) "Revoke" else "解除"
+    val aiRemoveDevice: String get() = if (isAppEnglish) "Remove" else "移除"
+    val aiCurrentDevice: String get() = if (isAppEnglish) "This phone" else "目前裝置"
     val aiWaiting: String get() = if (isAppEnglish) "Waiting for phone confirmation" else "等待手機確認"
     val aiLocalTimeHint: String get() = if (isAppEnglish) "Alarms ring at each phone's local time. Offline phones sync when back online." else "鬧鐘依各手機當地時間響鈴；離線手機將於連線後自動同步。"
     val aiNoDevices: String get() = if (isAppEnglish) "No phones registered yet." else "尚無已註冊手機。"
@@ -377,4 +413,56 @@ object S {
     val aiLoginRequired: String get() = if (isAppEnglish) "Sign in required" else "請先登入帳號"
     val aiSetupFailed: String get() = if (isAppEnglish) "Unable to load AI connection status." else "無法讀取連接狀態，請稍後再試。"
     val aiOpenLoginPage: String get() = if (isAppEnglish) "Open Login Page" else "開啟登入頁"
+
+    // Pro 月曆與雙軌日期排程
+    val calendar: String get() = if (isAppEnglish) "Calendar" else "日曆"
+    val timeTools: String get() = if (isAppEnglish) "Time" else "計時"
+    val today: String get() = if (isAppEnglish) "Today" else "今天"
+    val scheduleModeWeekdays: String get() = if (isAppEnglish) "By weekday" else "依星期"
+    val scheduleModeDates: String get() = if (isAppEnglish) "Specific dates" else "指定日期"
+    val calendarFilterDatedOnly: String get() = if (isAppEnglish) "Dated only" else "只看指定日期"
+    val calendarFilterAll: String get() = if (isAppEnglish) "All alarms" else "全部排程"
+    val calendarNoAlarmsOnDay: String get() = if (isAppEnglish) "No alarms scheduled on this day" else "這一天沒有排程鬧鐘"
+    val calendarAddForDay: String get() = if (isAppEnglish) "Add alarm" else "新增鬧鐘"
+    val calendarEditGroupDates: String get() = if (isAppEnglish) "Edit dates" else "調整日期"
+    val calendarPastBadge: String get() = if (isAppEnglish) "Past" else "歷史紀錄"
+    val calendarGroupBadge: String get() = if (isAppEnglish) "Group" else "群組排班"
+    val calendarWeeklyHint: String get() = if (isAppEnglish) "Showing weekly schedules. Add dated alarms or shift schedules to switch to focused date view." else "目前顯示每週重複排程；設定指定日期或班表後將自動聚焦日期排程。"
+    val selectDates: String get() = if (isAppEnglish) "Select dates" else "選擇日期"
+    val selectDatesHint: String get() = if (isAppEnglish) "Tap dates to toggle" else "點選日曆上的日期可多選"
+    val selectAtLeastOneDate: String get() = if (isAppEnglish) "Please select at least one future date." else "請至少選擇一個未來的日期。"
+    val folderAutoScheduleSelectDateError: String get() = if (isAppEnglish) "Select at least one date, or turn off auto-enable." else "請至少選擇一個日期，或關閉自動排程。"
+    val calendarPremiumBenefit: String get() = if (isAppEnglish) "Calendar view & shift/date scheduling" else "月曆排程視圖與指定日期班表"
+    fun calendarMonthTitle(year: Int, month: Int): String =
+        if (isAppEnglish) {
+            val monthName = java.time.Month.of(month).getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)
+            "$monthName $year"
+        } else {
+            "${year}年${month}月"
+        }
+    fun calendarDaySheetTitle(month: Int, day: Int, dayOfWeekIso: Int): String =
+        if (isAppEnglish) {
+            val monthName = java.time.Month.of(month).getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)
+            "$monthName $day · ${weekdayName(dayOfWeekIso)}"
+        } else {
+            "${month}月${day}日 ${weekdayName(dayOfWeekIso)}"
+        }
+    fun selectedDatesCount(count: Int): String =
+        if (isAppEnglish) "$count date${if (count == 1) "" else "s"} selected" else "已選 $count 天"
+    fun folderDateScheduleSummary(totalCount: Int, nextDateShort: String?): String =
+        if (isAppEnglish) {
+            if (nextDateShort != null) "$totalCount dates · Next $nextDateShort"
+            else "$totalCount dates (completed)"
+        } else {
+            if (nextDateShort != null) "指定 $totalCount 天・下次 $nextDateShort"
+            else "指定 $totalCount 天（已結束）"
+        }
+    fun folderDateScheduleDetailHint(totalCount: Int, upcomingCount: Int): String =
+        if (isAppEnglish) {
+            "Auto-enables at 00:00 on $totalCount selected date(s) ($upcomingCount upcoming), disables on other days"
+        } else {
+            "已選 $totalCount 個指定日期（含未來 $upcomingCount 天），於當日 00:00 自動開啟、其餘日期關閉"
+        }
+    fun multiDateSummary(firstShort: String, count: Int): String =
+        if (isAppEnglish) "$firstShort +${count - 1} more" else "$firstShort 等 $count 天"
 }

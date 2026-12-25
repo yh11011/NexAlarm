@@ -95,7 +95,7 @@ fun AlarmCard(
                         color = timeColor,
                         letterSpacing = typographySpec.clockLetterSpacingSp.sp,
                         lineHeight = 44.sp,
-                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                        style = LocalTextStyle.current.copy(fontFeatureSettings = "lnum, tnum")
                     )
                     // Time-of-day micro-pill so 24h times read effortlessly at a glance
                     Box(
@@ -213,7 +213,16 @@ private fun WeekdayRhythmStrip(
 }
 
 fun formatRepeatDays(alarm: AlarmEntity): String {
-    alarm.scheduledDate?.let { return it }
+    val dates = alarm.effectiveScheduledDates()
+    if (dates.isNotEmpty()) {
+        if (dates.size == 1) return dates.first()
+        val sep = if (isAppEnglish) ", " else "、"
+        return if (dates.size <= 3) {
+            dates.joinToString(sep) { formatShortDateLabel(it) }
+        } else {
+            S.multiDateSummary(formatShortDateLabel(dates.first()), dates.size)
+        }
+    }
     val days = alarm.repeatDays
     if (days.isEmpty()) return S.once
     val sortedDays = days.sorted()

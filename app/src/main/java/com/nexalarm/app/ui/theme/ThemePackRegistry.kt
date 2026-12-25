@@ -280,8 +280,251 @@ object ThemePackRegistry {
         )
     }
 
+    /** Flagship Pack 4: 墨韻一 — 宋畫宣紙・山嵐 (Song Xuan Paper Handscroll) */
+    val inkSongPack: ThemePack by lazy {
+        ThemePack(
+            id = AppTheme.PACK_INK_SONG.id,
+            displayNameZh = AppTheme.PACK_INK_SONG.displayNameZh,
+            displayNameEn = AppTheme.PACK_INK_SONG.displayNameEn,
+            descriptionZh = "宋畫橫幅手卷同步展開、綾錦回紋角框、朱印方章與晨嵐微霧",
+            descriptionEn = "Song handscroll panorama, corner-fret frame, cinnabar seal & drifting mist",
+            badgeZh = "手卷長軸造型",
+            badgeEn = "Handscroll Pack",
+            isFullSkinPack = true,
+            background = BackgroundSkinSpec(
+                mainImage = ThemeImageSource.DrawableResource(R.drawable.theme_pack_ink_song_bg),
+                heroImage = ThemeImageSource.DrawableResource(R.drawable.theme_pack_ink_song_ringing),
+                topScrimAlpha = 0.26f,
+                midScrimAlpha = 0.12f,
+                bottomScrimAlpha = 0.08f,
+                bottomBarAlpha = 0.92f,
+                timeTextShadowAlpha = 0.12f,
+                isPanoramicScroll = true,
+                parallaxFactor = 0.72f,
+                ambientOverlay = BackgroundAmbientOverlay.DRIFTING_MIST,
+            ),
+            icons = CustomIconPackSpec(
+                navAlarm = NavTabIconPair(
+                    selected = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_song_alarm_filled), preserveOriginalColors = true),
+                    unselected = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_alarm_outline)),
+                ),
+                navFolders = NavTabIconPair(
+                    selected = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_song_folder_filled), preserveOriginalColors = true),
+                    unselected = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_folder_outline)),
+                ),
+                navStopwatch = NavTabIconPair(
+                    selected = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_song_stopwatch_filled), preserveOriginalColors = true),
+                    unselected = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_stopwatch_outline)),
+                ),
+                navTimer = NavTabIconPair(
+                    selected = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_song_timer_filled), preserveOriginalColors = true),
+                    unselected = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_timer_outline)),
+                ),
+                fabAdd = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_song_fab)),
+                fabStyle = FabContainerStyle.INK_SEAL,
+                delete = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_delete)),
+                settings = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_settings)),
+                menu = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_menu)),
+                themePalette = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_palette)),
+                snooze = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_snooze)),
+            ),
+            cardAndSwitch = CardAndSwitchSkinSpec(
+                card = CardSkinSpec(
+                    cardAlpha = 0.88f,
+                    surfaceAlpha = 0.85f,
+                    cornerRadiusDp = 14f,
+                    cornerOrnament = ThemeImageSource.DrawableResource(R.drawable.bg_pack_ink_song_card_ornament),
+                    cornerOrnamentAlpha = 0.30f,
+                    borderDecoration = CardBorderDecoration.INK_SCROLL_FRAME,
+                ),
+                switchSkin = SwitchSkinSpec(
+                    trackOnImage = ThemeImageSource.DrawableResource(R.drawable.bg_pack_ink_song_switch_on),
+                    trackOffImage = ThemeImageSource.DrawableResource(R.drawable.bg_pack_ink_song_switch_off),
+                    thumbOnImage = ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_song_thumb_on),
+                    thumbOffImage = ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_song_thumb_off),
+                ),
+            ),
+            ringing = RingingSkinSpec(
+                backdropImage = ThemeImageSource.DrawableResource(R.drawable.theme_pack_ink_song_ringing),
+                centerMedia = RingingMediaSpec.LottieAnimation(rawResId = R.raw.lottie_ringing_ink_song),
+                centerMediaSizeDp = 210f,
+                scrimAlpha = 0.38f,
+            ),
+            colors = inkSongPackColors,
+            typography = ThemeTypographySpec(
+                preset = ThemeFontPreset.EDITORIAL_ARCH,
+                displayFontFamily = editorialArchFont,
+                bodyFontFamily = editorialArchFont,
+                clockLetterSpacingSp = 0.4f,
+                clockWeightActive = FontWeight.SemiBold,
+            ),
+        )
+    }
+
+    /** Flagship Pack 5: 墨韻二 — 玄墨灑金・夜嵐 (Obsidian Lacquer Folding Screen) */
+    val inkNightPack: ThemePack by lazy {
+        ThemePack(
+            id = AppTheme.PACK_INK_NIGHT.id,
+            displayNameZh = AppTheme.PACK_INK_NIGHT.displayNameZh,
+            displayNameEn = AppTheme.PACK_INK_NIGHT.displayNameEn,
+            descriptionZh = "瀟湘夜色屏風 1:1 展開、漆金嵌角光絲、灑金微光與月暈動畫",
+            descriptionEn = "Nocturnal folding screen, gold inlay frame, gold dust shimmer & moon orbit",
+            badgeZh = "漆金屏風造型",
+            badgeEn = "Folding Screen Pack",
+            isFullSkinPack = true,
+            background = BackgroundSkinSpec(
+                mainImage = ThemeImageSource.DrawableResource(R.drawable.theme_pack_ink_night_bg),
+                heroImage = ThemeImageSource.DrawableResource(R.drawable.theme_pack_ink_night_ringing),
+                topScrimAlpha = 0.25f,
+                midScrimAlpha = 0.06f,
+                bottomScrimAlpha = 0.05f,
+                bottomBarAlpha = 0.90f,
+                timeTextShadowAlpha = 0.42f,
+                isPanoramicScroll = true,
+                parallaxFactor = 1.0f,
+                ambientOverlay = BackgroundAmbientOverlay.GOLD_LEAF_SHIMMER,
+            ),
+            icons = CustomIconPackSpec(
+                navAlarm = NavTabIconPair(
+                    selected = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_night_alarm_filled), preserveOriginalColors = true),
+                    unselected = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_alarm_outline)),
+                ),
+                navFolders = NavTabIconPair(
+                    selected = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_night_folder_filled), preserveOriginalColors = true),
+                    unselected = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_folder_outline)),
+                ),
+                navStopwatch = NavTabIconPair(
+                    selected = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_night_stopwatch_filled), preserveOriginalColors = true),
+                    unselected = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_stopwatch_outline)),
+                ),
+                navTimer = NavTabIconPair(
+                    selected = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_night_timer_filled), preserveOriginalColors = true),
+                    unselected = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_timer_outline)),
+                ),
+                fabAdd = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_night_fab)),
+                fabStyle = FabContainerStyle.CHAMFERED_ARCH,
+                delete = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_delete)),
+                settings = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_settings)),
+                menu = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_menu)),
+                themePalette = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_palette)),
+                snooze = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_snooze)),
+            ),
+            cardAndSwitch = CardAndSwitchSkinSpec(
+                card = CardSkinSpec(
+                    cardAlpha = 0.85f,
+                    surfaceAlpha = 0.82f,
+                    cornerRadiusDp = 8f,
+                    cornerOrnament = ThemeImageSource.DrawableResource(R.drawable.bg_pack_ink_night_card_ornament),
+                    cornerOrnamentAlpha = 0.36f,
+                    borderDecoration = CardBorderDecoration.INK_GOLD_FRAME,
+                ),
+                switchSkin = SwitchSkinSpec(
+                    trackOnImage = ThemeImageSource.DrawableResource(R.drawable.bg_pack_ink_night_switch_on),
+                    trackOffImage = ThemeImageSource.DrawableResource(R.drawable.bg_pack_ink_night_switch_off),
+                    thumbOnImage = ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_night_thumb_on),
+                    thumbOffImage = ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_night_thumb_off),
+                ),
+            ),
+            ringing = RingingSkinSpec(
+                backdropImage = ThemeImageSource.DrawableResource(R.drawable.theme_pack_ink_night_ringing),
+                centerMedia = RingingMediaSpec.LottieAnimation(rawResId = R.raw.lottie_ringing_ink_night),
+                centerMediaSizeDp = 210f,
+                scrimAlpha = 0.56f,
+            ),
+            colors = inkNightPackColors,
+            typography = ThemeTypographySpec(
+                preset = ThemeFontPreset.EDITORIAL_ARCH,
+                displayFontFamily = editorialArchFont,
+                bodyFontFamily = editorialArchFont,
+                clockLetterSpacingSp = 0.5f,
+                clockWeightActive = FontWeight.SemiBold,
+            ),
+        )
+    }
+
+    /** Flagship Pack 6: 墨韻三 — 飛白寫意・留白 (Kyoto Gallery Bamboo Wall) */
+    val inkGalleryPack: ThemePack by lazy {
+        ThemePack(
+            id = AppTheme.PACK_INK_GALLERY.id,
+            displayNameZh = AppTheme.PACK_INK_GALLERY.displayNameZh,
+            displayNameEn = AppTheme.PACK_INK_GALLERY.displayNameEn,
+            descriptionZh = "宋代《墨竹》白牆視差長卷、銳角策展卡、一點硃砂開關與純粹留白",
+            descriptionEn = "Gallery bamboo panorama, sharp editorial rule & quiet vermilion accent",
+            badgeZh = "當代藝廊造型",
+            badgeEn = "Gallery Ink Pack",
+            isFullSkinPack = true,
+            background = BackgroundSkinSpec(
+                mainImage = ThemeImageSource.DrawableResource(R.drawable.theme_pack_ink_gallery_bg),
+                heroImage = ThemeImageSource.DrawableResource(R.drawable.theme_pack_ink_gallery_ringing),
+                topScrimAlpha = 0.25f,
+                midScrimAlpha = 0.10f,
+                bottomScrimAlpha = 0.06f,
+                bottomBarAlpha = 0.94f,
+                timeTextShadowAlpha = 0.08f,
+                isPanoramicScroll = true,
+                parallaxFactor = 0.50f,
+                ambientOverlay = BackgroundAmbientOverlay.NONE,
+            ),
+            icons = CustomIconPackSpec(
+                navAlarm = NavTabIconPair(
+                    selected = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_gallery_alarm_filled), preserveOriginalColors = true),
+                    unselected = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_alarm_outline)),
+                ),
+                navFolders = NavTabIconPair(
+                    selected = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_gallery_folder_filled), preserveOriginalColors = true),
+                    unselected = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_folder_outline)),
+                ),
+                navStopwatch = NavTabIconPair(
+                    selected = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_gallery_stopwatch_filled), preserveOriginalColors = true),
+                    unselected = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_stopwatch_outline)),
+                ),
+                navTimer = NavTabIconPair(
+                    selected = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_gallery_timer_filled), preserveOriginalColors = true),
+                    unselected = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_timer_outline)),
+                ),
+                fabAdd = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_gallery_fab)),
+                fabStyle = FabContainerStyle.CIRCLE,
+                delete = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_delete)),
+                settings = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_settings)),
+                menu = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_menu)),
+                themePalette = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_palette)),
+                snooze = ThemeIconAsset(ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_snooze)),
+            ),
+            cardAndSwitch = CardAndSwitchSkinSpec(
+                card = CardSkinSpec(
+                    cardAlpha = 0.94f,
+                    surfaceAlpha = 0.90f,
+                    cornerRadiusDp = 4f,
+                    cornerOrnament = ThemeImageSource.DrawableResource(R.drawable.bg_pack_ink_gallery_card_ornament),
+                    cornerOrnamentAlpha = 0.24f,
+                    borderDecoration = CardBorderDecoration.INK_GALLERY_RULE,
+                ),
+                switchSkin = SwitchSkinSpec(
+                    trackOnImage = ThemeImageSource.DrawableResource(R.drawable.bg_pack_ink_gallery_switch_on),
+                    trackOffImage = ThemeImageSource.DrawableResource(R.drawable.bg_pack_ink_gallery_switch_off),
+                    thumbOnImage = ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_gallery_thumb_on),
+                    thumbOffImage = ThemeImageSource.DrawableResource(R.drawable.ic_pack_ink_gallery_thumb_off),
+                ),
+            ),
+            ringing = RingingSkinSpec(
+                backdropImage = ThemeImageSource.DrawableResource(R.drawable.theme_pack_ink_gallery_ringing),
+                centerMedia = RingingMediaSpec.LottieAnimation(rawResId = R.raw.lottie_ringing_ink_gallery),
+                centerMediaSizeDp = 210f,
+                scrimAlpha = 0.34f,
+            ),
+            colors = inkGalleryPackColors,
+            typography = ThemeTypographySpec(
+                preset = ThemeFontPreset.EDITORIAL_ARCH,
+                displayFontFamily = editorialArchFont,
+                bodyFontFamily = editorialArchFont,
+                clockLetterSpacingSp = 0.2f,
+                clockWeightActive = FontWeight.SemiBold,
+            ),
+        )
+    }
+
     val flagshipPacks: List<ThemePack> by lazy {
-        listOf(catPawPack, shibaDogPack, archPhotoPack)
+        listOf(archPhotoPack, inkSongPack, inkNightPack, inkGalleryPack, catPawPack, shibaDogPack)
     }
 
     val defaultPack: ThemePack by lazy {
@@ -309,6 +552,9 @@ fun AppTheme.toThemePack(): ThemePack = when (toSupportedTheme()) {
     AppTheme.PACK_CAT_PAW -> ThemePackRegistry.catPawPack
     AppTheme.PACK_SHIBA_DOG -> ThemePackRegistry.shibaDogPack
     AppTheme.PACK_ARCH_PHOTO -> ThemePackRegistry.archPhotoPack
+    AppTheme.PACK_INK_SONG -> ThemePackRegistry.inkSongPack
+    AppTheme.PACK_INK_NIGHT -> ThemePackRegistry.inkNightPack
+    AppTheme.PACK_INK_GALLERY -> ThemePackRegistry.inkGalleryPack
     else -> {
         val canonical = toSupportedTheme()
         val spec = canonical.visualSpec()

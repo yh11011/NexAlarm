@@ -81,8 +81,8 @@ interface AlarmDao {
     @Query("SELECT COUNT(*) FROM alarms WHERE is_deleted = 0")
     suspend fun getTotalAlarmCount(): Int
 
-    // 同一資料夾內是否已有相同時間的鬧鐘（排除自身）
+    // 同一資料夾內相同時間的所有鬧鐘（排除自身），由 Repository 進一步比對指定日期交集
     // 顯式處理 folderId null：Room 的 IS + bound parameter 行為依驅動版本不穩定
-    @Query("SELECT * FROM alarms WHERE hour = :hour AND minute = :minute AND id != :excludeId AND is_deleted = 0 AND ((:folderId IS NULL AND folderId IS NULL) OR folderId = :folderId) LIMIT 1")
-    suspend fun findTimeConflict(hour: Int, minute: Int, folderId: Long?, excludeId: Long): AlarmEntity?
+    @Query("SELECT * FROM alarms WHERE hour = :hour AND minute = :minute AND id != :excludeId AND is_deleted = 0 AND ((:folderId IS NULL AND folderId IS NULL) OR folderId = :folderId)")
+    suspend fun findSameTimeAlarms(hour: Int, minute: Int, folderId: Long?, excludeId: Long): List<AlarmEntity>
 }

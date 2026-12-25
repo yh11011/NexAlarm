@@ -2,6 +2,7 @@ package com.nexalarm.app.data
 
 import android.content.Context
 import android.os.Build
+import android.provider.Settings
 import androidx.work.*
 import com.google.firebase.messaging.FirebaseMessaging
 import com.nexalarm.app.worker.AlarmSyncWorker
@@ -38,7 +39,14 @@ object AiDeviceRepository {
         val owner = settings.authUserId.toString()
         val current = prefs.getString("device_id", null)
         if (current != null && prefs.getString("owner", null) == owner) return current
-        val id = UUID.randomUUID().toString()
+        val androidId = runCatching {
+            Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
+        }.getOrNull()
+        val id = if (!androidId.isNullOrBlank() && androidId != "9774d56d682e549c") {
+            UUID.nameUUIDFromBytes("nexalarm-device:$owner:$androidId".toByteArray()).toString()
+        } else {
+            UUID.randomUUID().toString()
+        }
         prefs.edit().putString("device_id", id).putString("owner", owner).commit()
         return id
     }
@@ -87,7 +95,7 @@ object AiDeviceRepository {
         val id = deviceId(context, settings)
         val registration = JSONObject().put("device_id", id).put("name", "${Build.MANUFACTURER} ${Build.MODEL}")
             .put("fcm_token", prefs.getString("fcm_token", ""))
-            .put("timezone", ZoneId.systemDefault().id).put("capabilities", 3)
+            .put("timezone", ZoneId.systemDefault().id).put("capabilities", 4)
             .put("app_version", com.nexalarm.app.BuildConfig.VERSION_NAME).put("app_version_code", com.nexalarm.app.BuildConfig.VERSION_CODE)
         val registered = ApiClient.post("$BASE/devices/register", registration, token)
         // A downgraded account may still acknowledge already-queued operations.

@@ -1,17 +1,15 @@
 package com.nexalarm.app.ui.components.settings
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
@@ -22,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -35,203 +32,176 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.nexalarm.app.data.model.AlarmEntity
+import com.nexalarm.app.ui.components.NexBackTopBar
 import com.nexalarm.app.ui.screens.AlarmRingingScreen
 import com.nexalarm.app.ui.theme.*
 import com.nexalarm.app.util.AppSettingsProvider
 
+/**
+ * Compact single-row entry card inside SettingsScreen.
+ * Opens the dedicated [ThemeGalleryScreen] (or falls back to [NexThemeGallerySheet]).
+ */
 @Composable
-fun ThemeStyleCard(@Suppress("UNUSED_PARAMETER") settingsManager: com.nexalarm.app.data.SettingsManager) {
+fun ThemeStyleCard(
+    @Suppress("UNUSED_PARAMETER") settingsManager: com.nexalarm.app.data.SettingsManager,
+    onOpenThemeStudio: (() -> Unit)? = null,
+) {
     val currentTheme = AppSettingsProvider.currentThemeMutableState.value.toSupportedTheme()
     val currentPack = LocalThemePack.current
     var showGallerySheet by remember { mutableStateOf(false) }
-    var ringingPreviewPack by remember { mutableStateOf<ThemePack?>(null) }
+    val activeName = if (isAppEnglish) currentPack.displayNameEn else currentPack.displayNameZh
 
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .nexGlassSurface(NexCornerRadius.card)
-            .padding(horizontal = 18.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .clickable {
+                if (onOpenThemeStudio != null) {
+                    onOpenThemeStudio()
+                } else {
+                    showGallerySheet = true
+                }
+            }
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        ActiveThemeSwatch(
+            pack = currentPack,
+            modifier = Modifier.size(48.dp),
+        )
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Text(
-                text = S.themeStyle,
+                text = S.themePersonalization,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
-                color = TextPrimary
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = if (isAppEnglish) currentPack.displayNameEn else currentPack.displayNameZh,
+                text = activeName,
                 fontSize = 13.sp,
-                color = PrimaryBlue,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-
-        // ── Section 0: Featured LINE-Style Full Theme Skin Packs ──
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = S.themeSkinPackSection,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = PrimaryBlue
-            )
-            Text(
-                text = "${S.themeViewAll} (${AppTheme.themePackThemes.size + AppTheme.livingThemes.size + AppTheme.illustratedThemes.size})",
-                fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = PrimaryBlue,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable { showGallerySheet = true }
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
 
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(end = 4.dp)
-        ) {
-            items(AppTheme.themePackThemes, key = { it.id }) { theme ->
-                val pack = remember(theme) { theme.toThemePack() }
-                SkinPackShelfCard(
-                    pack = pack,
-                    selected = currentPack.id == pack.id,
-                    onClick = { AppSettingsProvider.setTheme(theme) },
-                    onPreviewRinging = { ringingPreviewPack = pack },
-                )
-            }
-        }
-
-        HorizontalDivider(
-            color = DarkBorder.copy(alpha = 0.4f),
-            thickness = 0.75.dp,
-            modifier = Modifier.padding(vertical = 2.dp)
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = S.themePersonalization,
+            tint = TextTertiary,
+            modifier = Modifier.size(20.dp),
         )
-
-        // ── Section 1: Classic Solid Productivity Modes ──
-        Text(
-            text = S.themeClassicSection,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-            color = TextTertiary
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            AppTheme.classicThemes.forEach { theme ->
-                ThemeModeTile(
-                    theme = theme,
-                    selected = theme == currentTheme,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        HorizontalDivider(
-            color = DarkBorder.copy(alpha = 0.4f),
-            thickness = 0.75.dp,
-            modifier = Modifier.padding(vertical = 2.dp)
-        )
-
-        // ── Section 2: Featured Living Ambient Themes Shelf ──
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = S.themeLivingSection,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                color = TextTertiary
-            )
-            Text(
-                text = "${S.themeViewAll} (${AppTheme.livingThemes.size + AppTheme.illustratedThemes.size})",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = PrimaryBlue,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable { showGallerySheet = true }
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
-            )
-        }
-
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(end = 4.dp)
-        ) {
-            items(AppTheme.livingThemes, key = { it.id }) { theme ->
-                IllustratedThemeShelfCard(
-                    theme = theme,
-                    selected = theme == currentTheme,
-                    onClick = { AppSettingsProvider.setTheme(theme) }
-                )
-            }
-        }
-
-        HorizontalDivider(
-            color = DarkBorder.copy(alpha = 0.4f),
-            thickness = 0.75.dp,
-            modifier = Modifier.padding(vertical = 2.dp)
-        )
-
-        // ── Section 3: LINE-style Illustrated Themes Shelf ──
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = S.themeIllustratedSection,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                color = TextTertiary
-            )
-            Text(
-                text = "${S.themeViewAll} (${AppTheme.illustratedThemes.size})",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = PrimaryBlue,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable { showGallerySheet = true }
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
-            )
-        }
-
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(end = 4.dp)
-        ) {
-            items(AppTheme.illustratedThemes, key = { it.id }) { theme ->
-                IllustratedThemeShelfCard(
-                    theme = theme,
-                    selected = theme == currentTheme,
-                    onClick = { AppSettingsProvider.setTheme(theme) }
-                )
-            }
-        }
     }
 
     if (showGallerySheet) {
         NexThemeGallerySheet(
             currentTheme = currentTheme,
             onSelectTheme = { AppSettingsProvider.setTheme(it) },
-            onDismiss = { showGallerySheet = false }
+            onDismiss = { showGallerySheet = false },
         )
+    }
+}
+
+@Composable
+internal fun ActiveThemeSwatch(
+    pack: ThemePack,
+    modifier: Modifier = Modifier,
+) {
+    val palette = pack.colors
+    val shape = RoundedCornerShape(NexCornerRadius.compact)
+    val bgSource = pack.background.mainImage ?: pack.background.heroImage
+
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(palette.background)
+            .border(1.dp, palette.border.copy(alpha = 0.75f), shape),
+    ) {
+        if (bgSource != null) {
+            ThemeAssetImage(
+                source = bgSource,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.Center,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .background(palette.primary),
+            )
+        } else {
+            Row(modifier = Modifier.fillMaxSize()) {
+                Box(modifier = Modifier.weight(1f).fillMaxHeight().background(palette.background))
+                Box(modifier = Modifier.weight(1f).fillMaxHeight().background(palette.card))
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .background(palette.primary),
+            )
+        }
+    }
+}
+
+/**
+ * Full-screen curated Theme Studio page launched from Settings.
+ */
+@Composable
+fun ThemeGalleryScreen(
+    onBack: () -> Unit,
+) {
+    val currentTheme = AppSettingsProvider.currentThemeMutableState.value.toSupportedTheme()
+    val currentPack = LocalThemePack.current
+    var ringingPreviewPack by remember { mutableStateOf<ThemePack?>(null) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding(),
+    ) {
+        NexBackTopBar(
+            title = S.themePersonalization,
+            subtitle = if (isAppEnglish) currentPack.displayNameEn else currentPack.displayNameZh,
+            onBack = onBack,
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            Text(
+                text = S.themePersonalizationDesc,
+                fontSize = 13.sp,
+                color = TextSecondary,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+
+            CuratedThemeGalleryContent(
+                currentTheme = currentTheme,
+                onSelectTheme = { AppSettingsProvider.setTheme(it) },
+                onPreviewRinging = { ringingPreviewPack = it },
+            )
+
+            Spacer(modifier = Modifier.height(24.dp))
+        }
     }
 
     ringingPreviewPack?.let { previewPack ->
@@ -243,36 +213,100 @@ fun ThemeStyleCard(@Suppress("UNUSED_PARAMETER") settingsManager: com.nexalarm.a
 }
 
 @Composable
-private fun SkinPackShelfCard(
+private fun CuratedThemeGalleryContent(
+    currentTheme: AppTheme,
+    onSelectTheme: (AppTheme) -> Unit,
+    onPreviewRinging: (ThemePack) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        // Section 1: 4 curated flagship panoramic & architectural theme packs in a balanced 2-col grid
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = S.themeCuratedSection,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = PrimaryBlue,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+
+            AppTheme.curatedThemePacks.chunked(2).forEach { rowThemes ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    rowThemes.forEach { theme ->
+                        val pack = remember(theme) { theme.toThemePack() }
+                        SkinPackGridCard(
+                            pack = pack,
+                            selected = theme == currentTheme,
+                            onClick = { onSelectTheme(theme) },
+                            onPreviewRinging = { onPreviewRinging(pack) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (rowThemes.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+
+        // Section 2: 2 classic solid productivity modes
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = S.themeClassicSection,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = TextTertiary,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                AppTheme.classicThemes.forEach { theme ->
+                    ThemeModeTile(
+                        theme = theme,
+                        selected = theme == currentTheme,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SkinPackGridCard(
     pack: ThemePack,
     selected: Boolean,
     onClick: () -> Unit,
     onPreviewRinging: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val palette = pack.colors
     Column(
-        modifier = Modifier
-            .width(152.dp)
+        modifier = modifier
             .clip(RoundedCornerShape(NexCornerRadius.control))
             .background(if (selected) AccentDim else DarkCard.copy(alpha = 0.94f))
             .border(
                 width = if (selected) 1.5.dp else 1.dp,
                 color = if (selected) PrimaryBlue else DarkBorder.copy(alpha = 0.6f),
-                shape = RoundedCornerShape(NexCornerRadius.control)
+                shape = RoundedCornerShape(NexCornerRadius.control),
             )
             .semantics {
                 role = Role.RadioButton
                 this.selected = selected
             }
             .clickable(onClick = onClick)
-            .padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp)
+            .padding(9.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         SkinPackPreviewArtwork(
             pack = pack,
             selected = selected,
-            height = 144.dp,
-            modifier = Modifier.fillMaxWidth()
+            height = 168.dp,
+            modifier = Modifier.fillMaxWidth(),
         )
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
@@ -284,8 +318,8 @@ private fun SkinPackShelfCard(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = if (isAppEnglish) pack.typography.preset.labelEn else pack.typography.preset.labelZh,
-                fontSize = 10.sp,
+                text = if (isAppEnglish) pack.badgeEn else pack.badgeZh,
+                fontSize = 11.sp,
                 color = TextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -297,7 +331,7 @@ private fun SkinPackShelfCard(
                 .clip(RoundedCornerShape(8.dp))
                 .background(palette.primary.copy(alpha = 0.14f))
                 .clickable(onClick = onPreviewRinging)
-                .padding(horizontal = 8.dp, vertical = 5.dp),
+                .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
@@ -337,7 +371,7 @@ private fun SkinPackPreviewArtwork(
             .height(height)
             .clip(shape)
             .background(palette.background)
-            .border(0.75.dp, palette.border.copy(alpha = 0.8f), shape)
+            .border(0.75.dp, palette.border.copy(alpha = 0.8f), shape),
     ) {
         val bgSource = bgSpec.mainImage ?: bgSpec.heroImage
         if (bgSource != null) {
@@ -345,7 +379,7 @@ private fun SkinPackPreviewArtwork(
                 source = bgSource,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                alignment = Alignment.BottomCenter,
+                alignment = Alignment.Center,
                 modifier = Modifier.fillMaxSize(),
             )
             Box(
@@ -353,15 +387,14 @@ private fun SkinPackPreviewArtwork(
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0.0f to palette.background.copy(alpha = bgSpec.topScrimAlpha * 0.85f),
-                            0.55f to palette.background.copy(alpha = bgSpec.midScrimAlpha * 0.60f),
-                            1.0f to palette.background.copy(alpha = 0.12f),
-                        )
-                    )
+                            0.0f to palette.background.copy(alpha = bgSpec.topScrimAlpha * 0.78f),
+                            0.55f to palette.background.copy(alpha = bgSpec.midScrimAlpha * 0.55f),
+                            1.0f to palette.background.copy(alpha = 0.10f),
+                        ),
+                    ),
             )
         }
 
-        // Simulated themed clock + alarm card with custom switch + custom icon row
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -375,7 +408,7 @@ private fun SkinPackPreviewArtwork(
                     fontFamily = pack.typography.displayFontFamily,
                     fontWeight = pack.typography.clockWeightActive,
                     color = palette.textPrimary,
-                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                    style = LocalTextStyle.current.copy(fontFeatureSettings = "lnum, tnum"),
                 )
                 Row(
                     modifier = Modifier
@@ -394,7 +427,6 @@ private fun SkinPackPreviewArtwork(
                         fontWeight = FontWeight.SemiBold,
                         color = palette.textPrimary,
                     )
-                    // Mini preview of custom switch artwork
                     Box(
                         modifier = Modifier.size(width = 24.dp, height = 14.dp),
                         contentAlignment = Alignment.CenterEnd,
@@ -419,7 +451,6 @@ private fun SkinPackPreviewArtwork(
                 }
             }
 
-            // Mini custom icon bar showcasing the ThemePack's bespoke icon set
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -453,7 +484,7 @@ private fun SkinPackPreviewArtwork(
                         asset = pack.icons.fabAdd,
                         contentDescription = null,
                         tint = palette.onPrimary,
-                        modifier = Modifier.size(13.dp),
+                        modifier = Modifier.size(12.dp),
                     )
                 }
                 ThemeAssetIcon(
@@ -469,17 +500,17 @@ private fun SkinPackPreviewArtwork(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(5.dp)
-                    .size(18.dp)
+                    .padding(6.dp)
+                    .size(19.dp)
                     .clip(CircleShape)
                     .background(PrimaryBlue),
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Default.Check,
                     contentDescription = null,
                     tint = TextOnPrimary,
-                    modifier = Modifier.size(12.dp)
+                    modifier = Modifier.size(12.dp),
                 )
             }
         }
@@ -520,183 +551,10 @@ fun ThemePackRingingPreviewDialog(
     }
 }
 
-@Composable
-private fun IllustratedThemeShelfCard(
-    theme: AppTheme,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .width(104.dp)
-            .clip(RoundedCornerShape(NexCornerRadius.control))
-            .background(if (selected) AccentDim else DarkCard.copy(alpha = 0.92f))
-            .border(
-                width = if (selected) 1.5.dp else 1.dp,
-                color = if (selected) PrimaryBlue else DarkBorder.copy(alpha = 0.6f),
-                shape = RoundedCornerShape(NexCornerRadius.control)
-            )
-            .semantics {
-                role = Role.RadioButton
-                this.selected = selected
-            }
-            .clickable(onClick = onClick)
-            .padding(7.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp)
-    ) {
-        IllustratedThemePreviewArtwork(
-            theme = theme,
-            selected = selected,
-            height = 124.dp,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Text(
-            text = if (isAppEnglish) theme.displayNameEn else theme.displayNameZh,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = if (selected) PrimaryBlue else TextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 2.dp)
-        )
-    }
-}
-
-@Composable
-private fun IllustratedThemePreviewArtwork(
-    theme: AppTheme,
-    selected: Boolean,
-    height: Dp,
-    modifier: Modifier = Modifier,
-) {
-    val colors = theme.colors()
-    val spec = theme.visualSpec()
-    val shape = RoundedCornerShape(8.dp)
-
-    Box(
-        modifier = modifier
-            .height(height)
-            .clip(shape)
-            .background(colors.background)
-            .border(0.75.dp, colors.border.copy(alpha = 0.8f), shape)
-    ) {
-        val resId = spec.heroRes ?: spec.backgroundRes
-        if (spec.isLiving) {
-            LivingAmbientBackdrop(
-                scene = spec.livingScene,
-                colors = colors,
-                isPreview = true,
-                modifier = Modifier.fillMaxSize()
-            )
-        } else if (resId != null) {
-            Image(
-                painter = painterResource(id = resId),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                alignment = Alignment.Center,
-                modifier = Modifier.fillMaxSize()
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0.0f to colors.background.copy(alpha = spec.topScrimAlpha * 0.9f),
-                            0.46f to colors.background.copy(alpha = spec.midScrimAlpha * 0.65f),
-                            0.74f to colors.background.copy(alpha = 0.06f),
-                            1.0f to colors.background.copy(alpha = 0.14f),
-                        )
-                    )
-            )
-        }
-
-        // Mini simulated UI card in the upper safe reading zone
-        Column(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Text(
-                text = "07:30",
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                color = colors.textPrimary,
-                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(colors.card.copy(alpha = spec.cardAlpha))
-                    .border(0.5.dp, colors.border.copy(alpha = 0.7f), RoundedCornerShape(6.dp))
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(24.dp)
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(colors.textSecondary.copy(alpha = 0.75f))
-                )
-                Box(
-                    modifier = Modifier
-                        .size(width = 14.dp, height = 8.dp)
-                        .clip(CircleShape)
-                        .background(colors.primary)
-                )
-            }
-        }
-
-        // Art style / comfort mood pill badge tucked neatly at bottom-left
-        val badgeText = if (spec.isLiving) {
-            if (isAppEnglish) spec.comfortBadgeEn.ifBlank { spec.artStyle.labelEn }
-            else spec.comfortBadgeZh.ifBlank { spec.artStyle.labelZh }
-        } else {
-            if (isAppEnglish) spec.artStyle.labelEn else spec.artStyle.labelZh
-        }
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(6.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(colors.card.copy(alpha = 0.88f))
-                .border(0.5.dp, colors.border.copy(alpha = 0.7f), RoundedCornerShape(6.dp))
-                .padding(horizontal = 6.dp, vertical = 2.dp)
-        ) {
-            Text(
-                text = badgeText,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.textPrimary,
-                maxLines = 1
-            )
-        }
-
-        if (selected) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(5.dp)
-                    .size(18.dp)
-                    .clip(CircleShape)
-                    .background(PrimaryBlue),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Check,
-                    contentDescription = null,
-                    tint = TextOnPrimary,
-                    modifier = Modifier.size(12.dp)
-                )
-            }
-        }
-    }
-}
-
+/**
+ * Streamlined quick theme switcher modal bottom sheet used from Home, Alarms, and Drawer.
+ * Shares the exact same curated lineup as [ThemeGalleryScreen].
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NexThemeGallerySheet(
@@ -705,162 +563,55 @@ fun NexThemeGallerySheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var selectedFilter by remember { mutableIntStateOf(0) } // 0 = All, 1 = Skin Packs, 2 = Living, 3 = Illustrated
     var ringingPreviewPack by remember { mutableStateOf<ThemePack?>(null) }
-    val filterOptions = listOf(
-        S.themeFilterAll,
-        S.themeFilterSkinPacks,
-        S.themeFilterLiving,
-        S.themeFilterIllustrated,
-    )
-    val pool = remember(selectedFilter) {
-        when (selectedFilter) {
-            1 -> AppTheme.themePackThemes
-            2 -> AppTheme.livingThemes
-            3 -> AppTheme.illustratedThemes
-            else -> AppTheme.livingThemes + AppTheme.illustratedThemes
-        }
-    }
-    val lightThemes = remember(pool) { pool.filter { !it.colors().isDark } }
-    val darkThemes = remember(pool) { pool.filter { it.colors().isDark } }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = DarkSurface,
         contentColor = TextPrimary,
-        shape = RoundedCornerShape(topStart = NexCornerRadius.panel, topEnd = NexCornerRadius.panel)
+        shape = RoundedCornerShape(topStart = NexCornerRadius.panel, topEnd = NexCornerRadius.panel),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = S.themeGalleryTitle,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = TextPrimary
+                    color = TextPrimary,
                 )
                 IconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = S.cancel,
-                        tint = TextSecondary
+                        tint = TextSecondary,
                     )
-                }
-            }
-
-            // Filter chips for quick browsing
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                filterOptions.forEachIndexed { index, label ->
-                    val active = selectedFilter == index
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (active) PrimaryBlue else DarkCard)
-                            .border(
-                                width = 1.dp,
-                                color = if (active) PrimaryBlue else DarkBorder.copy(alpha = 0.55f),
-                                shape = RoundedCornerShape(999.dp)
-                            )
-                            .clickable { selectedFilter = index }
-                            .padding(vertical = 8.dp, horizontal = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = label,
-                            fontSize = 12.sp,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (active) TextOnPrimary else TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
                 }
             }
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 540.dp)
+                    .heightIn(max = 560.dp)
                     .verticalScroll(rememberScrollState())
                     .padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                if (selectedFilter == 0 || selectedFilter == 1) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            text = S.themeSkinPackSection,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = PrimaryBlue
-                        )
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            contentPadding = PaddingValues(end = 4.dp)
-                        ) {
-                            items(AppTheme.themePackThemes, key = { it.id }) { theme ->
-                                val pack = remember(theme) { theme.toThemePack() }
-                                SkinPackShelfCard(
-                                    pack = pack,
-                                    selected = theme == currentTheme,
-                                    onClick = { onSelectTheme(theme) },
-                                    onPreviewRinging = { ringingPreviewPack = pack },
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (selectedFilter == 0) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = S.themeClassicSection,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = TextTertiary
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            AppTheme.classicThemes.forEach { theme ->
-                                ThemeModeTile(
-                                    theme = theme,
-                                    selected = theme == currentTheme,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (selectedFilter != 1) {
-                    ThemeGallerySection(
-                        title = S.themeLightGroup,
-                        themes = lightThemes,
-                        currentTheme = currentTheme,
-                        onSelectTheme = onSelectTheme
-                    )
-                    ThemeGallerySection(
-                        title = S.themeDarkGroup,
-                        themes = darkThemes,
-                        currentTheme = currentTheme,
-                        onSelectTheme = onSelectTheme
-                    )
-                }
+                CuratedThemeGalleryContent(
+                    currentTheme = currentTheme,
+                    onSelectTheme = onSelectTheme,
+                    onPreviewRinging = { ringingPreviewPack = it },
+                )
             }
         }
     }
@@ -874,83 +625,10 @@ fun NexThemeGallerySheet(
 }
 
 @Composable
-private fun ThemeGallerySection(
-    title: String,
-    themes: List<AppTheme>,
-    currentTheme: AppTheme,
-    onSelectTheme: (AppTheme) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-            text = title,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = TextTertiary
-        )
-        themes.chunked(2).forEach { rowThemes ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                rowThemes.forEach { theme ->
-                    val selected = theme == currentTheme
-                    val spec = theme.visualSpec()
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(NexCornerRadius.control))
-                            .background(if (selected) AccentDim else DarkCard)
-                            .border(
-                                width = if (selected) 1.5.dp else 1.dp,
-                                color = if (selected) PrimaryBlue else DarkBorder.copy(alpha = 0.6f),
-                                shape = RoundedCornerShape(NexCornerRadius.control)
-                            )
-                            .semantics {
-                                role = Role.RadioButton
-                                this.selected = selected
-                            }
-                            .clickable { onSelectTheme(theme) }
-                            .padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        IllustratedThemePreviewArtwork(
-                            theme = theme,
-                            selected = selected,
-                            height = 148.dp,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = if (isAppEnglish) theme.displayNameEn else theme.displayNameZh,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (selected) PrimaryBlue else TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = if (isAppEnglish) spec.taglineEn else spec.taglineZh,
-                                fontSize = 11.sp,
-                                color = TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-                if (rowThemes.size == 1) {
-                    Spacer(modifier = Modifier.weight(1f))
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun ThemeModeTile(
     theme: AppTheme,
     selected: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     val colors = theme.colors()
     Column(
@@ -960,7 +638,7 @@ private fun ThemeModeTile(
             .border(
                 width = if (selected) 1.5.dp else 1.dp,
                 color = if (selected) PrimaryBlue else DarkBorder.copy(alpha = 0.6f),
-                shape = RoundedCornerShape(NexCornerRadius.control)
+                shape = RoundedCornerShape(NexCornerRadius.control),
             )
             .semantics {
                 role = Role.RadioButton
@@ -968,7 +646,7 @@ private fun ThemeModeTile(
             }
             .clickable { AppSettingsProvider.setTheme(theme) }
             .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Box(
             modifier = Modifier
@@ -976,7 +654,7 @@ private fun ThemeModeTile(
                 .height(42.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .background(colors.background)
-                .border(1.dp, colors.border, RoundedCornerShape(8.dp))
+                .border(1.dp, colors.border, RoundedCornerShape(8.dp)),
         ) {
             Row(modifier = Modifier.fillMaxSize()) {
                 Box(modifier = Modifier.weight(1f).fillMaxHeight().background(colors.background))
@@ -987,7 +665,7 @@ private fun ThemeModeTile(
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
                     .height(5.dp)
-                    .background(colors.primary)
+                    .background(colors.primary),
             )
             if (selected) {
                 Box(
@@ -997,13 +675,13 @@ private fun ThemeModeTile(
                         .size(18.dp)
                         .clip(RoundedCornerShape(9.dp))
                         .background(PrimaryBlue),
-                    contentAlignment = Alignment.Center
+                    contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Default.Check,
                         contentDescription = null,
                         tint = TextOnPrimary,
-                        modifier = Modifier.size(12.dp)
+                        modifier = Modifier.size(12.dp),
                     )
                 }
             }
@@ -1016,7 +694,7 @@ private fun ThemeModeTile(
                 fontWeight = FontWeight.SemiBold,
                 color = if (selected) PrimaryBlue else TextPrimary,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = themeDescription(theme),
@@ -1024,7 +702,7 @@ private fun ThemeModeTile(
                 color = TextSecondary,
                 maxLines = 2,
                 lineHeight = 15.sp,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

@@ -19,6 +19,7 @@ import com.nexalarm.app.data.model.AlarmEntity
 import com.nexalarm.app.data.model.FolderEntity
 import com.nexalarm.app.ui.components.AlarmCard
 import com.nexalarm.app.ui.components.NexEmptyState
+import com.nexalarm.app.ui.components.NexSectionHeader
 import com.nexalarm.app.ui.components.NexSegmentedRow
 import com.nexalarm.app.ui.components.NexTopBar
 import com.nexalarm.app.ui.components.rememberCountdownText
@@ -26,12 +27,14 @@ import com.nexalarm.app.ui.components.settings.NexThemeGallerySheet
 import com.nexalarm.app.ui.theme.*
 import com.nexalarm.app.util.AlarmScheduler
 import com.nexalarm.app.util.AppSettingsProvider
+import com.nexalarm.app.util.ScheduleGroupPlanner
 import java.util.Locale
 
 @Composable
 fun AlarmScreen(
     alarms: List<AlarmEntity>,
     folders: List<FolderEntity>,
+    isPremium: Boolean = false,
     onAlarmClick: (AlarmEntity) -> Unit,
     onAlarmToggle: (AlarmEntity) -> Unit
 ) {
@@ -43,21 +46,38 @@ fun AlarmScreen(
     val currentTheme = AppSettingsProvider.currentThemeMutableState.value.toSupportedTheme()
     val tabs = listOf(S.single, S.repeat)
 
-    val filteredAlarms = remember(alarms, selectedTab) {
+    val appZone = remember(context) {
+        com.nexalarm.app.util.FolderScheduleController
+            .resolveTimeZone(com.nexalarm.app.data.SettingsManager(context))
+            .toZoneId()
+    }
+    // Exclude alarms belonging to user-created schedule groups so they only live inside their group
+    val standaloneAlarms = remember(alarms, folders) {
+        ScheduleGroupPlanner.standaloneAlarms(alarms, folders)
+    }
+    val filteredAlarms = remember(standaloneAlarms, selectedTab, isPremium, appZone) {
+        val now = java.time.Instant.now()
         when (selectedTab) {
-            0 -> alarms.filter { !it.isRecurring }
-            1 -> alarms.filter { it.isRecurring }
-            else -> alarms
+            0 -> standaloneAlarms.filter { alarm ->
+                if (alarm.isRecurring) return@filter false
+                // Pro 模式下，已完成且停用的過去日期鬧鐘留存於「日曆」歷史中，避免塞滿單次清單
+                if (isPremium && alarm.hasScheduledDates() && !alarm.isEnabled &&
+                    !com.nexalarm.app.util.AlarmTimeCalculator.hasFutureTrigger(alarm, now, appZone)
+                ) {
+                    return@filter false
+                }
+                true
+            }
+            1 -> standaloneAlarms.filter { it.isRecurring }
+            else -> standaloneAlarms
         }
     }
     val folderById = remember(folders) { folders.associateBy { it.id } }
-    val countdown = rememberCountdownText(filteredAlarms, folders)
-    val enabledAlarms = remember(filteredAlarms, folderById) {
-        filteredAlarms.filter { alarm ->
-            val folderEnabled = alarm.folderId?.let { id -> folderById[id]?.isEnabled ?: true } ?: true
-            alarm.isEnabled && folderEnabled
-        }
+    val statusPartition = remember(filteredAlarms) {
+        ScheduleGroupPlanner.partitionAlarmsByEnabled(filteredAlarms)
     }
+    val countdown = rememberCountdownText(filteredAlarms, folders)
+    val enabledAlarms = statusPartition.active
     val nextAlarmTimeText = remember(enabledAlarms) {
         val now = System.currentTimeMillis()
         val next = enabledAlarms
@@ -115,13 +135,44 @@ fun AlarmScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                items(filteredAlarms, key = { it.id }) { alarm ->
-                    AlarmCard(
-                        alarm = alarm,
-                        folder = alarm.folderId?.let { folderById[it] },
-                        onClick = { onAlarmClick(alarm) },
-                        onToggle = { onAlarmToggle(alarm) }
-                    )
+                if (statusPartition.active.isNotEmpty()) {
+                    item(key = "header_active") {
+                        NexSectionHeader(
+                            title = S.statusActive,
+                            trailing = statusPartition.active.size.toString(),
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                        )
+                    }
+                    items(statusPartition.active, key = { it.id }) { alarm ->
+                        AlarmCard(
+                            alarm = alarm,
+                            folder = alarm.folderId?.let { folderById[it] }?.takeIf { !it.isSystem },
+                            onClick = { onAlarmClick(alarm) },
+                            onToggle = { onAlarmToggle(alarm) }
+                        )
+                    }
+                }
+                if (statusPartition.inactive.isNotEmpty()) {
+                    item(key = "header_inactive") {
+                        NexSectionHeader(
+                            title = S.statusInactive,
+                            trailing = statusPartition.inactive.size.toString(),
+                            modifier = Modifier.padding(
+                                start = 4.dp,
+                                end = 4.dp,
+                                top = if (statusPartition.active.isNotEmpty()) 8.dp else 2.dp,
+                                bottom = 2.dp,
+                            ),
+                        )
+                    }
+                    items(statusPartition.inactive, key = { it.id }) { alarm ->
+                        AlarmCard(
+                            alarm = alarm,
+                            folder = alarm.folderId?.let { folderById[it] }?.takeIf { !it.isSystem },
+                            onClick = { onAlarmClick(alarm) },
+                            onToggle = { onAlarmToggle(alarm) }
+                        )
+                    }
                 }
             }
         }

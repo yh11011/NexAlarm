@@ -61,6 +61,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        com.nexalarm.app.util.FocusModeScheduler.syncAndSchedule(applicationContext)
+        com.nexalarm.app.util.FolderScheduleController.syncAndScheduleAsync(applicationContext)
         com.nexalarm.app.data.AiDeviceRepository.refreshPushToken(applicationContext)
         com.nexalarm.app.data.AiDeviceRepository.enqueue(applicationContext)
         if (!hasPromptedNotificationThisSession && !NotificationHelper.hasNotificationPermission(this)) {

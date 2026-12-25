@@ -70,6 +70,7 @@ class AlarmScheduler(private val context: Context) {
             putExtra(AlarmReceiver.EXTRA_ALARM_SNOOZE_ENABLED, alarm.snoozeEnabled)
             putExtra(AlarmReceiver.EXTRA_ALARM_VOLUME, alarm.volume)
             putExtra(AlarmReceiver.EXTRA_ALARM_RINGTONE_URI, alarm.ringtoneUri)
+            putExtra(AlarmReceiver.EXTRA_FOLDER_ID, alarm.folderId ?: -1L)
         }
 
         val pendingIntent = PendingIntent.getBroadcast(
@@ -184,6 +185,7 @@ class AlarmScheduler(private val context: Context) {
             putExtra(AlarmReceiver.EXTRA_ALARM_SNOOZE_ENABLED, alarm.snoozeEnabled)
             putExtra(AlarmReceiver.EXTRA_ALARM_VOLUME, alarm.volume)
             putExtra(AlarmReceiver.EXTRA_ALARM_RINGTONE_URI, alarm.ringtoneUri)
+            putExtra(AlarmReceiver.EXTRA_FOLDER_ID, alarm.folderId ?: -1L)
         }
 
         val pendingIntent = PendingIntent.getBroadcast(
@@ -214,12 +216,12 @@ class AlarmScheduler(private val context: Context) {
      * 計算下次觸發時間
      */
     private fun calculateNextTriggerTime(alarm: AlarmEntity): Long {
-        if (alarm.scheduledDate != null) {
-            return AlarmTimeCalculator.nextTrigger(alarm)
-        }
         val timeZone = settingsManager.timeZoneId
             ?.let(TimeZone::getTimeZone)
             ?: TimeZone.getDefault()
+        if (alarm.hasScheduledDates()) {
+            return AlarmTimeCalculator.nextTrigger(alarm, zone = timeZone.toZoneId())
+        }
         return AlarmTriggerCalculator.calculateNextTriggerTime(
             alarm = alarm,
             nowMs = System.currentTimeMillis(),
@@ -229,7 +231,7 @@ class AlarmScheduler(private val context: Context) {
 
     /**
      * 計算距離下次觸發的時間文字
-     * @return 例如 "6小時30分鐘後"
+     * @return 例如 "6小時30分鐘後" 或 "3天4小時後"
      */
     fun getTimeUntilText(alarm: AlarmEntity, isEnglish: Boolean = false): String {
         if (!alarm.isEnabled) return ""
@@ -240,11 +242,15 @@ class AlarmScheduler(private val context: Context) {
 
         if (diff <= 0) return if (isEnglish) "Ringing now" else "即將響鈴"
 
-        val hours = (diff / (1000 * 60 * 60)).toInt()
+        val totalHours = (diff / (1000 * 60 * 60)).toInt()
+        val days = totalHours / 24
+        val hours = totalHours % 24
         val minutes = ((diff % (1000 * 60 * 60)) / (1000 * 60)).toInt()
 
         return if (isEnglish) {
             when {
+                days > 0 && hours > 0 -> "in ${days}d ${hours}h"
+                days > 0 -> "in ${days}d"
                 hours > 0 && minutes > 0 -> "in ${hours}h ${minutes}m"
                 hours > 0 -> "in ${hours}h"
                 minutes > 0 -> "in ${minutes}m"
@@ -252,6 +258,8 @@ class AlarmScheduler(private val context: Context) {
             }
         } else {
             when {
+                days > 0 && hours > 0 -> "${days}天${hours}小時後"
+                days > 0 -> "${days}天後"
                 hours > 0 && minutes > 0 -> "${hours}小時${minutes}分鐘後"
                 hours > 0 -> "${hours}小時後"
                 minutes > 0 -> "${minutes}分鐘後"

@@ -21,7 +21,7 @@ class ThemePackSystemTest {
 
     @Test
     fun `flagship skin packs provide complete assets across all five visual layers`() {
-        assertEquals(3, AppTheme.themePackThemes.size)
+        assertEquals(6, AppTheme.themePackThemes.size)
 
         AppTheme.themePackThemes.forEach { theme ->
             assertTrue("${theme.id} should be marked full skin pack", theme.isFullSkinPack)
@@ -171,5 +171,29 @@ class ThemePackSystemTest {
         AppSettingsProvider.setThemePack(AppTheme.PACK_ARCH_PHOTO.id)
         assertEquals(AppTheme.PACK_ARCH_PHOTO.id, AppSettingsProvider.currentThemePackMutableState.value.id)
         assertTrue(AppSettingsProvider.isDarkThemeMutableState.value)
+
+        // Three differentiated ink wash panoramic packs
+        val inkPacks = listOf(AppTheme.PACK_INK_SONG, AppTheme.PACK_INK_NIGHT, AppTheme.PACK_INK_GALLERY)
+            .map { it.toThemePack() }
+        inkPacks.forEach { pack ->
+            assertTrue("${pack.id} must enable panoramic scroll", pack.background.isPanoramicScroll)
+        }
+        assertEquals(3, inkPacks.map { it.background.parallaxFactor }.toSet().size)
+        assertEquals(3, inkPacks.map { it.background.ambientOverlay }.toSet().size)
+        assertEquals(3, inkPacks.map { it.icons.fabStyle }.toSet().size)
+        assertEquals(3, inkPacks.map { it.icons.fabAdd.source }.toSet().size)
+        assertEquals(3, inkPacks.map { it.cardAndSwitch.card.borderDecoration }.toSet().size)
+
+        AppSettingsProvider.setThemePack(AppTheme.PACK_INK_SONG.id)
+        assertEquals(AppTheme.PACK_INK_SONG.id, AppSettingsProvider.currentThemePackMutableState.value.id)
+        assertFalse(AppSettingsProvider.isDarkThemeMutableState.value)
+
+        AppSettingsProvider.setThemePack(AppTheme.PACK_INK_NIGHT.id)
+        assertEquals(AppTheme.PACK_INK_NIGHT.id, AppSettingsProvider.currentThemePackMutableState.value.id)
+        assertTrue(AppSettingsProvider.isDarkThemeMutableState.value)
+
+        AppSettingsProvider.setThemePack(AppTheme.PACK_INK_GALLERY.id)
+        assertEquals(AppTheme.PACK_INK_GALLERY.id, AppSettingsProvider.currentThemePackMutableState.value.id)
+        assertFalse(AppSettingsProvider.isDarkThemeMutableState.value)
     }
 }

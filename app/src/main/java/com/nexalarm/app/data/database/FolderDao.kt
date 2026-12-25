@@ -40,6 +40,28 @@ interface FolderDao {
     @Query("UPDATE folders SET isEnabled = :enabled, updatedAt = :updatedAt WHERE id = :id")
     suspend fun setEnabled(id: Long, enabled: Boolean, updatedAt: Long = System.currentTimeMillis())
 
+    @Query("UPDATE folders SET isEnabled = :enabled, updatedAt = :updatedAt, autoLastEvaluatedAt = :autoLastEvaluatedAt WHERE id = :id")
+    suspend fun setEnabledWithAutoEval(
+        id: Long,
+        enabled: Boolean,
+        updatedAt: Long,
+        autoLastEvaluatedAt: Long,
+    )
+
+    @Query(
+        "UPDATE folders SET autoScheduleEnabled = :autoScheduleEnabled, autoScheduleMode = :autoScheduleMode, autoActiveDays = :autoActiveDays, autoActiveDates = :autoActiveDates, isEnabled = :isEnabled, updatedAt = :updatedAt, autoLastEvaluatedAt = :autoLastEvaluatedAt WHERE id = :id"
+    )
+    suspend fun updateAutoSchedule(
+        id: Long,
+        autoScheduleEnabled: Boolean,
+        autoScheduleMode: String,
+        autoActiveDays: List<Int>,
+        autoActiveDates: List<String>,
+        isEnabled: Boolean,
+        updatedAt: Long,
+        autoLastEvaluatedAt: Long,
+    )
+
     @Query("SELECT COUNT(*) FROM folders WHERE isSystem = 0 AND is_deleted = 0")
     suspend fun getUserFolderCount(): Int
 }

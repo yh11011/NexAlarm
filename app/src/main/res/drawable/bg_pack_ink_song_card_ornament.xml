@@ -1,0 +1,15 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="84dp"
+    android:height="64dp"
+    android:viewportWidth="84"
+    android:viewportHeight="64">
+    <!-- Distant Song ink mountain peaks + mist ribbon + tiny cinnabar seal -->
+    <path android:fillColor="#5D5447" android:fillAlpha="0.32"
+        android:pathData="M8,62 Q24,38 36,46 T62,34 Q72,30 82,42 L82,62 Z"/>
+    <path android:strokeColor="#5D5447" android:strokeWidth="1.0" android:strokeLineCap="round"
+        android:pathData="M4,54 Q26,51 44,54 T80,53"/>
+    <path android:strokeColor="#922727" android:strokeWidth="0.9"
+        android:pathData="M67,18 L75,18 L75,26 L67,26 Z"/>
+    <path android:fillColor="#922727" android:fillAlpha="0.65"
+        android:pathData="M69.2,20.2 L72.8,20.2 L72.8,23.8 L69.2,23.8 Z"/>
+</vector>

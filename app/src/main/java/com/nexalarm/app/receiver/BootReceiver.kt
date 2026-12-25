@@ -25,6 +25,7 @@ class BootReceiver : BroadcastReceiver() {
 
             CoroutineScope(Dispatchers.IO).launch {
                 try {
+                    com.nexalarm.app.util.FolderScheduleController.syncAndSchedule(context)
                     rescheduleAlarms(context)
                     com.nexalarm.app.util.FocusModeScheduler.syncAndSchedule(context)
                     com.nexalarm.app.data.AiDeviceRepository.enqueue(context)

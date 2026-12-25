@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="84dp"
+    android:height="64dp"
+    android:viewportWidth="84"
+    android:viewportHeight="64">
+    <!-- Antique gold nocturnal mountain ridges + slender crescent -->
+    <path android:strokeColor="#D9AE61" android:strokeWidth="1.1" android:strokeLineCap="round"
+        android:pathData="M10,58 Q28,36 42,46 T78,34"/>
+    <path android:strokeColor="#A8B0BC" android:strokeWidth="0.85" android:strokeLineCap="round"
+        android:pathData="M18,62 Q38,48 56,54 T82,48"/>
+    <path android:strokeColor="#ECC985" android:strokeWidth="1.15" android:strokeLineCap="round"
+        android:pathData="M68,24 A6.5,6.5 0 1,1 61,15.5 A5.0,5.0 0 0,0 68,24 Z"/>
+</vector>

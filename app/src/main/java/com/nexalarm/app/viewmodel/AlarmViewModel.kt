@@ -123,11 +123,27 @@ class AlarmViewModel(application: Application) : AndroidViewModel(application) {
      * 新增或更新鬧鐘
      * ⚠️ 重點：會自動排程鬧鐘
      */
+    private fun normalizeAlarmDates(alarm: AlarmEntity): AlarmEntity {
+        val dates = alarm.effectiveScheduledDates()
+        if (dates.isEmpty()) {
+            return alarm.copy(scheduledDate = null, scheduledDates = emptyList())
+        }
+        val zone = com.nexalarm.app.util.FolderScheduleController.resolveTimeZone(settings).toZoneId()
+        val nextDate = com.nexalarm.app.util.AlarmTimeCalculator.nextScheduledDate(alarm, zone = zone)
+        return alarm.copy(
+            scheduledDate = (nextDate?.toString()) ?: dates.last(),
+            scheduledDates = dates,
+            isRecurring = false,
+            repeatDays = emptyList(),
+        )
+    }
+
     fun saveAlarm(alarm: AlarmEntity) {
         // 確保每次儲存都更新 updatedAt
         val now = System.currentTimeMillis()
         viewModelScope.launch {
-            val alarmWithTime = resolveFolderClientId(alarm.copy(updatedAt = now))
+            val normalized = normalizeAlarmDates(alarm.copy(updatedAt = now))
+            val alarmWithTime = resolveFolderClientId(normalized)
             // 同資料夾相同時間衝突檢查（新增與編輯均適用）
             if (repository.hasTimeConflict(alarmWithTime)) {
                 _alarmDuplicateError.emit(Unit)
@@ -244,7 +260,8 @@ class AlarmViewModel(application: Application) : AndroidViewModel(application) {
     fun updateAlarm(alarm: AlarmEntity) {
         val now = System.currentTimeMillis()
         viewModelScope.launch {
-            val updated = resolveFolderClientId(alarm.copy(updatedAt = now))
+            val normalized = normalizeAlarmDates(alarm.copy(updatedAt = now))
+            val updated = resolveFolderClientId(normalized)
             alarmDao.update(updated)
             scheduleRespectingFolder(updated)
             triggerSync()

@@ -31,7 +31,8 @@ import com.nexalarm.app.viewmodel.StopwatchViewModel
 
 @Composable
 fun StopwatchScreen(
-    viewModel: StopwatchViewModel = viewModel()
+    viewModel: StopwatchViewModel = viewModel(),
+    showTopBar: Boolean = true,
 ) {
     val openMenu = LocalMenuAction.current
     val haptic = LocalHapticFeedback.current
@@ -44,7 +45,9 @@ fun StopwatchScreen(
     val slowestLap = remember(laps) { if (laps.size >= 2) laps.maxOrNull() else null }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        NexTopBar(title = S.stopwatch, onMenuClick = openMenu)
+        if (showTopBar) {
+            NexTopBar(title = S.stopwatch, onMenuClick = openMenu)
+        }
 
         Box(
             modifier = Modifier
@@ -243,7 +246,7 @@ internal fun StopwatchTimeDisplay(
             fontWeight = typographySpec.clockWeightActive,
             color = TextPrimary,
             letterSpacing = typographySpec.clockLetterSpacingSp.sp,
-            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+            style = LocalTextStyle.current.copy(fontFeatureSettings = "lnum, tnum")
         )
     }
 }

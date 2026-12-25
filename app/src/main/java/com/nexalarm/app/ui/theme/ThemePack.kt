@@ -6,6 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Alarm
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.HourglassBottom
@@ -14,6 +15,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Snooze
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.material.icons.outlined.Palette
@@ -56,6 +58,12 @@ sealed interface ThemeImageSource {
  * 1. Main Screen Background specification: full-bleed artwork + multi-stop semi-transparent scrim
  * protecting clock digits and text contrast on busy illustrations or photographs.
  */
+enum class BackgroundAmbientOverlay {
+    NONE,
+    DRIFTING_MIST,
+    GOLD_LEAF_SHIMMER,
+}
+
 data class BackgroundSkinSpec(
     val mainImage: ThemeImageSource? = null,
     val heroImage: ThemeImageSource? = null,
@@ -66,6 +74,9 @@ data class BackgroundSkinSpec(
     val bottomScrimAlpha: Float = 0f,
     val bottomBarAlpha: Float = 1f,
     val timeTextShadowAlpha: Float = 0f,
+    val isPanoramicScroll: Boolean = false,
+    val parallaxFactor: Float = 0.72f,
+    val ambientOverlay: BackgroundAmbientOverlay = BackgroundAmbientOverlay.NONE,
 ) {
     val hasImage: Boolean get() = mainImage != null
     val isLiving: Boolean get() = livingScene != LivingSceneType.NONE
@@ -92,6 +103,7 @@ enum class FabContainerStyle {
     CIRCLE,
     PAW_BADGE,
     CHAMFERED_ARCH,
+    INK_SEAL,
 }
 
 /**
@@ -103,6 +115,10 @@ data class CustomIconPackSpec(
     val navFolders: NavTabIconPair,
     val navStopwatch: NavTabIconPair,
     val navTimer: NavTabIconPair,
+    val navCalendar: NavTabIconPair = NavTabIconPair(
+        selected = ThemeIconAsset(ThemeImageSource.Vector(Icons.Filled.CalendarMonth)),
+        unselected = ThemeIconAsset(ThemeImageSource.Vector(Icons.Outlined.CalendarMonth)),
+    ),
     val fabAdd: ThemeIconAsset,
     val fabBackgroundImage: ThemeImageSource? = null,
     val fabStyle: FabContainerStyle = FabContainerStyle.ROUNDED_SQUARE,
@@ -150,6 +166,9 @@ enum class CardBorderDecoration {
     SOFT_CREAM_DOUBLE,
     STITCHED_WARM,
     ARCHITECTURAL_FRAME,
+    INK_SCROLL_FRAME,
+    INK_GOLD_FRAME,
+    INK_GALLERY_RULE,
 }
 
 data class CardSkinSpec(
@@ -235,7 +254,7 @@ data class ThemeTypographySpec(
     val clockWeightActive: FontWeight = FontWeight.SemiBold,
 ) {
     fun toMaterialTypography(): Typography {
-        val tnum = if (useTabularFigures) "tnum" else null
+        val tnum = if (useTabularFigures) "lnum, tnum" else "lnum"
         return Typography(
             displayLarge = TextStyle(
                 fontFamily = displayFontFamily,

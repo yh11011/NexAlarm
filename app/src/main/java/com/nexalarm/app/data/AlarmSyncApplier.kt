@@ -6,7 +6,8 @@ import com.nexalarm.app.util.AlarmScheduler
 
 /** Shared Room and system-scheduler application for foreground and background synchronization. */
 class AlarmSyncApplier(context: Context) {
-    private val db = NexAlarmDatabase.getDatabase(context)
+    private val appContext = context.applicationContext
+    private val db = NexAlarmDatabase.getDatabase(appContext)
     private val dao = db.alarmDao()
     private val folderDao = db.folderDao()
     private val scheduler = AlarmScheduler(context)
@@ -30,22 +31,88 @@ class AlarmSyncApplier(context: Context) {
             }
         }
         if (local != null && local.updatedAt == remote.updatedAt && !forceReschedule) return emptyMap()
-        val folder = AlarmSyncRepository.jsonToFolder(remote.data, remote.clientId, remote.updatedAt, local?.id ?: 0L)
-        val saved = if (local == null) {
-            folder.copy(id = folderDao.insert(folder))
+        val effectiveFolder = if (local != null && local.updatedAt == remote.updatedAt && forceReschedule) {
+            // Same version already applied (e.g. /alarms/sync ran before /pending): preserve local auto-eval state
+            if (local.hasActiveAutoSchedule) {
+                val tz = com.nexalarm.app.util.FolderScheduleController.resolveTimeZone(SettingsManager(appContext))
+                val now = System.currentTimeMillis()
+                val eval = com.nexalarm.app.util.FolderScheduleEngine.evaluateFolder(local, now, tz)
+                if (eval.shouldUpdate) {
+                    folderDao.setEnabledWithAutoEval(
+                        id = local.id,
+                        enabled = eval.targetEnabled,
+                        updatedAt = local.updatedAt,
+                        autoLastEvaluatedAt = now,
+                    )
+                    local.copy(isEnabled = eval.targetEnabled, autoLastEvaluatedAt = now)
+                } else {
+                    local
+                }
+            } else {
+                local
+            }
         } else {
-            folder.also { folderDao.update(it) }
+            val folder = AlarmSyncRepository.jsonToFolder(
+                remote.data,
+                remote.clientId,
+                remote.updatedAt,
+                local?.id ?: 0L,
+                existingLocal = local,
+            )
+            val saved = if (local == null) {
+                folder.copy(id = folderDao.insert(folder))
+            } else {
+                folder.also { folderDao.update(it) }
+            }
+            val autoScheduleChanged = saved.autoScheduleEnabled != local?.autoScheduleEnabled ||
+                saved.autoScheduleMode != local?.autoScheduleMode ||
+                saved.autoActiveDays != local?.autoActiveDays ||
+                saved.autoActiveDates != local?.autoActiveDates
+            if (saved.hasActiveAutoSchedule && autoScheduleChanged) {
+                // Auto-schedule rules changed remotely: evaluate immediately for this phone's local date
+                val tz = com.nexalarm.app.util.FolderScheduleController.resolveTimeZone(SettingsManager(appContext))
+                val now = System.currentTimeMillis()
+                val desired = com.nexalarm.app.util.FolderScheduleEngine.isFolderActiveAt(saved, now, tz)
+                folderDao.setEnabledWithAutoEval(
+                    id = saved.id,
+                    enabled = desired,
+                    updatedAt = saved.updatedAt,
+                    autoLastEvaluatedAt = now,
+                )
+                saved.copy(isEnabled = desired, autoLastEvaluatedAt = now)
+            } else if (local != null && saved.hasActiveAutoSchedule && !autoScheduleChanged &&
+                remote.updatedAt > local.updatedAt && saved.isEnabled != local.isEnabled
+            ) {
+                // Remote manual toggle override on another device / MCP: preserve until next midnight
+                val now = System.currentTimeMillis()
+                folderDao.setEnabledWithAutoEval(
+                    id = saved.id,
+                    enabled = saved.isEnabled,
+                    updatedAt = saved.updatedAt,
+                    autoLastEvaluatedAt = now,
+                )
+                saved.copy(autoLastEvaluatedAt = now)
+            } else {
+                saved
+            }
         }
         // Re-link any existing alarms referencing this folderClientId and re-apply master switch
         val allActive = dao.getAllAlarmsList().filter { !it.isDeleted }
         val results = linkedMapOf<String, AlarmScheduler.ScheduleResult>()
         for (alarm in allActive) {
-            val matches = alarm.folderClientId == saved.clientId || alarm.folderId == saved.id
+            val matches = alarm.folderClientId == effectiveFolder.clientId || alarm.folderId == effectiveFolder.id
             if (!matches) continue
-            val linked = if (alarm.folderId != saved.id || alarm.folderClientId != saved.clientId) {
-                alarm.copy(folderId = saved.id, folderClientId = saved.clientId).also { dao.update(it) }
+            val linked = if (alarm.folderId != effectiveFolder.id || alarm.folderClientId != effectiveFolder.clientId) {
+                alarm.copy(folderId = effectiveFolder.id, folderClientId = effectiveFolder.clientId).also { dao.update(it) }
             } else alarm
-            results[linked.clientId] = scheduler.schedule(linked, folderEnabled = saved.isEnabled, folderUpdatedAt = saved.updatedAt)
+            results[linked.clientId] = scheduler.schedule(
+                linked,
+                folderEnabled = effectiveFolder.isEnabled,
+                folderUpdatedAt = effectiveFolder.updatedAt,
+            )
+        }
+        if (effectiveFolder.autoScheduleEnabled || local?.autoScheduleEnabled == true) {
+            com.nexalarm.app.util.FolderScheduleController.scheduleNextTransition(appContext)
         }
         return results
     }

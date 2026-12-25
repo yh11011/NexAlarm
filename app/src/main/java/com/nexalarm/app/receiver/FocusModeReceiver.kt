@@ -14,7 +14,8 @@ class FocusModeReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != FocusModeScheduler.ACTION_FOCUS_MODE_TRANSITION) return
-        val active = FocusModeScheduler.syncAndSchedule(context)
-        Log.d("FocusModeReceiver", "Focus mode transition handled; active=$active")
+        val expectedTriggerMs = intent.getLongExtra(FocusModeScheduler.EXTRA_EXPECTED_TRIGGER_MS, 0L)
+        val active = FocusModeScheduler.handleScheduledTransition(context, expectedTriggerMs)
+        Log.d("FocusModeReceiver", "Focus mode transition handled; expected=$expectedTriggerMs active=$active")
     }
 }
