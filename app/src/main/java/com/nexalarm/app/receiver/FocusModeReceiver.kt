@@ -15,6 +15,7 @@ class FocusModeReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != FocusModeScheduler.ACTION_FOCUS_MODE_TRANSITION) return
         val active = FocusModeScheduler.syncAndSchedule(context)
+        com.nexalarm.app.widget.WidgetRefreshCoordinator.refreshAll(context)
         Log.d("FocusModeReceiver", "Focus mode transition handled; active=$active")
     }
 }

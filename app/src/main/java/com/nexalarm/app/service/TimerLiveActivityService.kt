@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
@@ -48,6 +49,7 @@ class TimerLiveActivityService : Service() {
     private var finishJob: Job? = null
     private var progressTickerJob: Job? = null
     private var lastPostedProgress: Int? = null
+    private var lastPostedChipText: String? = null
     private var notificationDismissedByUser: Boolean = false
     private var lastObservedStartedAt: Long = 0L
 
@@ -58,11 +60,13 @@ class TimerLiveActivityService : Service() {
             ACTION_TOGGLE -> {
                 notificationDismissedByUser = false
                 lastPostedProgress = null
+                lastPostedChipText = null
                 toggle()
             }
             ACTION_ADD_MINUTE -> {
                 notificationDismissedByUser = false
                 lastPostedProgress = null
+                lastPostedChipText = null
                 addMinute()
             }
             ACTION_RESET -> {
@@ -78,12 +82,14 @@ class TimerLiveActivityService : Service() {
                 // 重置滑掉旗標可確保恢復通知並滿足 startForegroundService 必呼叫 startForeground 的系統契約。
                 notificationDismissedByUser = false
                 lastPostedProgress = null
+                lastPostedChipText = null
             }
             else -> {
                 val startedAt = prefs.getLong("startedAt", 0L)
                 if (startedAt > 0L && startedAt != lastObservedStartedAt) {
                     notificationDismissedByUser = false
                     lastPostedProgress = null
+                    lastPostedChipText = null
                 }
             }
         }
@@ -145,10 +151,16 @@ class TimerLiveActivityService : Service() {
         }
 
         if (!notificationDismissedByUser) {
+            val showChipWhenRunning = LiveUpdateNotificationBridge.requiresExplicitRunningChipText()
             val progress = LiveUpdateSpec.computeTimerProgress(total, remaining)
-            val chipText = LiveUpdateSpec.resolveTimerChipText(remaining, running)
+            val chipText = LiveUpdateSpec.resolveTimerChipText(
+                remainingSeconds = remaining,
+                running = running,
+                showChipWhenRunning = showChipWhenRunning,
+            )
             val notif = notification(remaining = remaining, total = total, running = running, progress = progress, chipText = chipText)
             lastPostedProgress = progress
+            lastPostedChipText = chipText
             ServiceCompat.startForeground(
                 this,
                 NOTIFICATION_ID,
@@ -179,10 +191,19 @@ class TimerLiveActivityService : Service() {
         }
     }
 
+    private fun isDeviceInteractive(): Boolean =
+        (getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive ?: true
+
     private fun startProgressTicker(totalSeconds: Int) {
-        val intervalMs = LiveUpdateSpec.computeTimerProgressTickIntervalMs(totalSeconds)
+        val showChipWhenRunning = LiveUpdateNotificationBridge.requiresExplicitRunningChipText()
+        val fallbackIntervalMs = LiveUpdateSpec.computeTimerProgressTickIntervalMs(totalSeconds)
         progressTickerJob = scope.launch {
             while (isActive) {
+                val intervalMs = if (showChipWhenRunning) {
+                    LiveUpdateSpec.computeRunningChipTickIntervalMs(isDeviceInteractive())
+                } else {
+                    fallbackIntervalMs
+                }
                 delay(intervalMs)
                 if (notificationDismissedByUser) break
                 val remaining = currentRemaining()
@@ -191,8 +212,21 @@ class TimerLiveActivityService : Service() {
 
                 val total = currentTotalSeconds().coerceAtLeast(remaining)
                 val progress = LiveUpdateSpec.computeTimerProgress(total, remaining)
-                if (LiveUpdateSpec.shouldPostProgressUpdate(lastPostedProgress, progress)) {
+                val chipText = LiveUpdateSpec.resolveTimerChipText(
+                    remainingSeconds = remaining,
+                    running = true,
+                    showChipWhenRunning = showChipWhenRunning,
+                )
+                if (
+                    LiveUpdateSpec.shouldPostLiveUpdate(
+                        lastPostedProgress = lastPostedProgress,
+                        currentProgress = progress,
+                        lastPostedChipText = lastPostedChipText,
+                        currentChipText = chipText,
+                    )
+                ) {
                     lastPostedProgress = progress
+                    lastPostedChipText = chipText
                     if (
                         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
                         ContextCompat.checkSelfPermission(
@@ -200,7 +234,6 @@ class TimerLiveActivityService : Service() {
                             Manifest.permission.POST_NOTIFICATIONS,
                         ) == PackageManager.PERMISSION_GRANTED
                     ) {
-                        val chipText = LiveUpdateSpec.resolveTimerChipText(remaining, running = true)
                         NotificationManagerCompat.from(this@TimerLiveActivityService).notify(
                             NOTIFICATION_ID,
                             notification(
@@ -221,6 +254,7 @@ class TimerLiveActivityService : Service() {
         finishJob?.cancel()
         progressTickerJob?.cancel()
         lastPostedProgress = null
+        lastPostedChipText = null
         notificationDismissedByUser = false
         prefs.edit()
             .putBoolean("isRunning", false)
@@ -262,6 +296,7 @@ class TimerLiveActivityService : Service() {
         finishJob?.cancel()
         progressTickerJob?.cancel()
         lastPostedProgress = null
+        lastPostedChipText = null
         notificationDismissedByUser = false
         lastObservedStartedAt = 0L
         val total = prefs.getInt("totalSec", 300)
@@ -354,6 +389,7 @@ class TimerLiveActivityService : Service() {
                 .setPackage(packageName)
                 .putExtra(TimeActivityContract.EXTRA_KIND, TimeActivityContract.KIND_TIMER),
         )
+        com.nexalarm.app.widget.WidgetRefreshCoordinator.refreshAll(applicationContext)
     }
 
     override fun onDestroy() {

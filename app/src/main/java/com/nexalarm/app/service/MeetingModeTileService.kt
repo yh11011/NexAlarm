@@ -24,6 +24,7 @@ class MeetingModeTileService : TileService() {
         val isActive = FocusModeScheduler.syncIfNeeded(applicationContext)
         FocusModeScheduler.setManualFocusMode(applicationContext, !isActive)
         updateTile()
+        com.nexalarm.app.widget.WidgetRefreshCoordinator.refreshAll(applicationContext)
     }
 
     private fun updateTile() {

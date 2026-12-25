@@ -1,0 +1,70 @@
+import type { PromoLocale } from './types';
+
+export const zhTW: PromoLocale = {
+  code: 'zh-TW',
+  displayName: '繁體中文',
+  fontFamily: '"Noto Sans TC", "Plus Jakarta Sans", system-ui, sans-serif',
+  monoFontFamily: '"JetBrains Mono", ui-monospace, monospace',
+  hook: {
+    alarmLabels: [
+      '06:30 早起健身',
+      '07:00 上班鬧鐘',
+      '07:15 最後警告',
+      '07:30 出門搭車',
+      '08:50 每日晨會',
+      '09:00 打卡提醒',
+      '12:30 午休起床',
+      '18:30 下班提醒',
+    ],
+    painQuestion: '連假前，還在一個一個關鬧鐘？',
+    solutionPivot: '是時候換個更聰明的方式。',
+  },
+  folders: {
+    eyebrow: 'UNIQUE FEATURE · 獨創設計',
+    headline: '排程群組資料夾',
+    subline: '上班、假日、課表各自成組，一鍵全開全關整套行程。',
+    badge: '競品少見的群組總開關',
+    toggleHint: '一鍵切換整組排程',
+    stateBefore: '健身課表 · 啟用中',
+    stateAfter: '健身課表 · 已一鍵暫停',
+    groupChips: ['健身課表', '工作日', '週末放鬆'],
+  },
+  reliability: {
+    eyebrow: 'RELIABILITY FIRST · 工程級可靠',
+    headline: '為不漏響而生',
+    subline: '正面解決 Doze 休眠、背景限制與重開機，每一響都經過驗證。',
+    checks: [
+      '精準排程 setAlarmClock()',
+      '重開機／跨時區自動恢復',
+      '內建可靠性健康檢查卡片',
+    ],
+  },
+  focusLive: {
+    eyebrow: 'FOCUS & LIVE UPDATES',
+    headline: '專注不打擾，進度一眼掌握',
+    subline: '會議模式獨立靜音今日鬧鐘，不干擾系統勿擾；支援 Android 16 即時動態。',
+    pillMeeting: '會議／專注模式',
+    pillLive: 'Android 16 即時動態',
+  },
+  aiMcp: {
+    eyebrow: 'AI + MCP · 快捷控管',
+    headline: 'AI 連 MCP 快捷設鬧鐘',
+    subline: '一句話就能讓 AI 透過 MCP 幫你新增、調整或一鍵切換整組鬧鐘並同步至手機。',
+    userPrompt: '「幫我設定明早 07:30 搭高鐵鬧鐘，並把工作日群組延後 30 分鐘」',
+    aiReply: 'MCP 已執行：已新增「07:30 搭高鐵」並同步更新工作日群組。',
+    mcpTag: 'MCP Tool Call · add_alarm / toggle_folder',
+  },
+  themesWidget: {
+    eyebrow: 'THEMES & DESKTOP WIDGET',
+    headline: '你的鬧鐘，你的風格',
+    subline: '內建「光影建築紀實」等旗艦造型包、動態背景與桌面時鐘小工具自由搭配。',
+    themeLabels: ['光影建築紀實', '橘貓肉球日記', '破曉雲海'],
+    widgetChip: '桌面時鐘小工具',
+  },
+  outro: {
+    tagline: '複雜排程，可靠準點。',
+    meta: 'Android 8.0+  ·  Open Source  ·  Jetpack Compose',
+    ctaButton: '立即免費下載',
+    url: 'alarm.nex11.me',
+  },
+};

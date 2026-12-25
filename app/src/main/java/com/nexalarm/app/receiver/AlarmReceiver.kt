@@ -290,6 +290,7 @@ class AlarmReceiver : BroadcastReceiver() {
             }
         }
         com.nexalarm.app.data.AiDeviceRepository.enqueue(context)
+        com.nexalarm.app.widget.WidgetRefreshCoordinator.refreshAll(context)
     }
 
     // ── Snooze count helpers ──────────────────────────────────────────────────

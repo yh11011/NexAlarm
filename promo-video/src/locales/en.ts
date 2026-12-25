@@ -1,0 +1,70 @@
+import type { PromoLocale } from './types';
+
+export const en: PromoLocale = {
+  code: 'en',
+  displayName: 'English',
+  fontFamily: '"Plus Jakarta Sans", "Noto Sans TC", system-ui, sans-serif',
+  monoFontFamily: '"JetBrains Mono", ui-monospace, monospace',
+  hook: {
+    alarmLabels: [
+      '06:30 Morning Workout',
+      '07:00 Wake Up',
+      '07:15 Final Call',
+      '07:30 Commute',
+      '08:50 Daily Standup',
+      '09:00 Clock In',
+      '12:30 Power Nap',
+      '18:30 Wrap Up',
+    ],
+    painQuestion: 'Still toggling alarms one by one before a holiday?',
+    solutionPivot: 'Meet a smarter way to schedule.',
+  },
+  folders: {
+    eyebrow: 'SIGNATURE FEATURE',
+    headline: 'Schedule Group Folders',
+    subline: 'Organize Work, Weekend, and Workout into folders. Toggle an entire routine in one tap.',
+    badge: 'One-Tap Group Master Switch',
+    toggleHint: 'Toggle whole group at once',
+    stateBefore: 'Workdays · Active',
+    stateAfter: 'Workdays · Paused for Holiday',
+    groupChips: ['Workdays', 'Weekend', 'Workout'],
+  },
+  reliability: {
+    eyebrow: 'RELIABILITY FIRST',
+    headline: 'Built Never to Miss',
+    subline: 'Engineered for Doze mode, process death, and device reboots with transparent diagnostics.',
+    checks: [
+      'Exact setAlarmClock() delivery',
+      'Auto-recovery after reboot & timezone',
+      'Built-in reliability health checklist',
+    ],
+  },
+  focusLive: {
+    eyebrow: 'FOCUS & LIVE UPDATES',
+    headline: 'Stay Focused. Glance Progress.',
+    subline: 'Meeting Mode silences today’s alarms without touching system DND. Built for Android 16 Live Updates.',
+    pillMeeting: 'Meeting / Focus Mode',
+    pillLive: 'Android 16 Live Updates',
+  },
+  aiMcp: {
+    eyebrow: 'AI + MCP · QUICK CONTROL',
+    headline: 'Set Alarms via AI & MCP',
+    subline: 'Tell your AI assistant in plain language to create, shift, or toggle entire alarm groups via MCP.',
+    userPrompt: '"Set a 07:30 Train alarm tomorrow and shift Workdays 30 mins later."',
+    aiReply: 'MCP Executed: Created 07:30 Train alarm and synced Workdays group.',
+    mcpTag: 'MCP Tool Call · add_alarm / toggle_folder',
+  },
+  themesWidget: {
+    eyebrow: 'THEMES & HOME WIDGET',
+    headline: 'Crafted to Match Your Style',
+    subline: 'Flagship Architectural Monograph theme pack, living ambient scenes, and home-screen widgets.',
+    themeLabels: ['Architectural Monograph', 'Mochi Cat Diary', 'Dawn Horizon'],
+    widgetChip: 'Home-Screen Clock Widget',
+  },
+  outro: {
+    tagline: 'Complex schedules. Honest reliability.',
+    meta: 'Android 8.0+  ·  Open Source  ·  Jetpack Compose',
+    ctaButton: 'Download Free',
+    url: 'alarm.nex11.me',
+  },
+};

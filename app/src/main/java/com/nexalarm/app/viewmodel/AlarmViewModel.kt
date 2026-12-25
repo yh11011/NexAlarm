@@ -33,8 +33,9 @@ class AlarmViewModel(application: Application) : AndroidViewModel(application) {
     private val scheduler = AlarmScheduler(application)
     private val settings = SettingsManager(application)
 
-    /** 有操作時立即觸發與伺服器同步（僅在已登入時執行） */
+    /** 有操作時立即觸發與伺服器同步（僅在已登入時執行）並同步刷新桌面小卡 */
     private fun triggerSync() {
+        com.nexalarm.app.widget.WidgetRefreshCoordinator.refreshAll(getApplication())
         val token = settings.authToken ?: return
         com.nexalarm.app.data.AiDeviceRepository.enqueue(getApplication())
         viewModelScope.launch {
@@ -176,6 +177,7 @@ class AlarmViewModel(application: Application) : AndroidViewModel(application) {
             if (settings.authToken == null) {
                 // 未登入：無需同步，直接硬刪
                 alarmDao.delete(alarm)
+                com.nexalarm.app.widget.WidgetRefreshCoordinator.refreshAll(getApplication())
             } else {
                 val deletedAt = System.currentTimeMillis()
                 alarmDao.update(alarm.copy(isDeleted = true, updatedAt = deletedAt))
@@ -193,6 +195,7 @@ class AlarmViewModel(application: Application) : AndroidViewModel(application) {
                 // 未登入：無需同步，直接硬刪
                 alarms.forEach { alarm -> scheduler.cancel(alarm) }
                 alarmDao.deleteAll(alarms)
+                com.nexalarm.app.widget.WidgetRefreshCoordinator.refreshAll(getApplication())
             } else {
                 val deletedAt = System.currentTimeMillis()
                 alarms.forEach { alarm ->

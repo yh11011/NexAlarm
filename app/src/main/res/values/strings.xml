@@ -1,12 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Nex Alarm</string>
     <string name="meeting_mode">Focus Mode</string>
     <string name="open_nex_alarm">Open Nex Alarm</string>
-    <string name="widget_description">Transparent clock widget with date and weather placeholder.</string>
-    <string name="widget_weather_sunny">Sunny weather placeholder</string>
-    <string name="widget_weather_placeholder_temperature">26°</string>
-    <string name="widget_style_classic">Classic Clock</string>
-    <string name="widget_style_vertical">Vertical Clock</string>
-    <string name="widget_style_weather">Weather Clock</string>
-    <string name="widget_style_date">Date Clock</string>
+    <string name="widget_description">Customizable clock card with next alarm summary.</string>
+    <string name="widget_weather_sunny">Alarm status indicator</string>
+    <string name="widget_weather_placeholder_temperature">No alarm</string>
+    <string name="widget_style_classic">Classic Clock Card</string>
+    <string name="widget_style_vertical">Vertical Clock Card</string>
+    <string name="widget_style_weather">Clock &amp; Alarm Status Card</string>
+    <string name="widget_style_date">Date Clock Card</string>
+    <string name="widget_style_flip">Flip Clock Card</string>
+    <string name="widget_style_next_alarm">Next Alarm Card</string>
+    <string name="widget_style_alarm_list">Alarm List Card</string>
+    <string name="widget_style_group_focus">Groups &amp; Focus Card</string>
+    <string name="widget_style_timer_nap">Timer &amp; Quick Nap Card</string>
+    <string name="widget_desc_flip">Retro flip clock with next alarm summary, ready for 4x2 stacks.</string>
+    <string name="widget_desc_next_alarm">Shows your upcoming alarm, countdown, quick toggle, and add button.</string>
+    <string name="widget_desc_alarm_list">Swipe-safe paged alarm card at 4x2; expands into a scrollable list.</string>
+    <string name="widget_desc_group_focus">One-tap schedule group toggles and Focus Mode control.</string>
+    <string name="widget_desc_timer_nap">Start 15/30/45m Live Update timers or one-time nap alarms in one tap.</string>
+    <string name="widget_add_alarm">Add Alarm</string>
+    <string name="widget_config_title">Widget Card Settings</string>
 </resources>

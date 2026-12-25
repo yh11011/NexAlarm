@@ -1,0 +1,29 @@
+{
+  "name": "nexalarm-promo-video",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Programmatic promotional video for NexAlarm built with Remotion (16:9 & 9:16, i18n)",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "sfx": "node scripts/generate-sfx.mjs",
+    "render:reels": "remotion render src/index.ts NexAlarmReels-Portrait out/nexalarm-reels_zh-TW_9x16_22s_nobgm.mp4 --codec=h264",
+    "render:landscape": "remotion render src/index.ts NexAlarmPromo-Landscape out/nexalarm-promo_zh-TW_16x9_bgm.mp4 --codec=h264",
+    "render:portrait": "remotion render src/index.ts NexAlarmPromo-Portrait out/nexalarm-promo_zh-TW_9x16_clean.mp4 --codec=h264",
+    "render:all": "node scripts/render-batch.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@remotion/cli": "^4.0.290",
+    "@remotion/google-fonts": "^4.0.290",
+    "@remotion/transitions": "^4.0.290",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "remotion": "^4.0.290",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.0",
+    "@types/react": "^19.0.0",
+    "typescript": "^5.8.2"
+  }
+}

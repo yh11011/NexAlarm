@@ -13,20 +13,31 @@ class WidgetLayoutModeTest {
 
         assertEquals(WidgetLayoutMode.EXPANDED, mode)
         assertTrue(mode.showsTemperature)
-        assertEquals(58f, mode.timeTextSizeSp)
+        assertFalse(mode.isScrollableList)
+        assertEquals(50f, mode.timeTextSizeSp)
+    }
+
+    @Test
+    fun `uses large scrollable presentation when height reaches large threshold`() {
+        val mode = WidgetLayoutMode.from(minWidthDp = 220, minHeightDp = 180)
+
+        assertEquals(WidgetLayoutMode.LARGE, mode)
+        assertTrue(mode.isScrollableList)
+        assertEquals(56f, mode.timeTextSizeSp)
     }
 
     @Test
     fun `uses compact presentation when either expanded dimension is unavailable`() {
         assertEquals(
             WidgetLayoutMode.COMPACT,
-            WidgetLayoutMode.from(minWidthDp = 179, minHeightDp = 72)
+            WidgetLayoutMode.from(minWidthDp = 179, minHeightDp = 72),
         )
         assertEquals(
             WidgetLayoutMode.COMPACT,
-            WidgetLayoutMode.from(minWidthDp = 180, minHeightDp = 71)
+            WidgetLayoutMode.from(minWidthDp = 180, minHeightDp = 71),
         )
         assertFalse(WidgetLayoutMode.COMPACT.showsTemperature)
-        assertEquals(44f, WidgetLayoutMode.COMPACT.timeTextSizeSp)
+        assertFalse(WidgetLayoutMode.COMPACT.isScrollableList)
+        assertEquals(36f, WidgetLayoutMode.COMPACT.timeTextSizeSp)
     }
 }
