@@ -82,6 +82,17 @@
             </intent-filter>
         </activity>
 
+        <!-- 桌面小卡配置頁（支援 API 31+ configuration_optional / reconfigurable） -->
+        <activity
+            android:name=".widget.WidgetConfigActivity"
+            android:exported="true"
+            android:label="@string/widget_config_title"
+            android:theme="@style/Theme.NexAlarm">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <!-- 全螢幕鬧鐘 Activity -->
         <activity
             android:name=".ui.screens.AlarmRingingActivity"
@@ -133,6 +144,12 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+
+        <!-- 桌面鬧鐘列表舊版相容 Service（API 26-30） -->
+        <service
+            android:name=".widget.AlarmListRemoteViewsService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
 
         <!-- ==================== Receivers ==================== -->
 
@@ -223,6 +240,11 @@
                 android:resource="@xml/widget_weather_info" />
         </receiver>
 
+        <!-- 桌面小卡零層級互動接收器 -->
+        <receiver
+            android:name=".widget.WidgetActionReceiver"
+            android:exported="false" />
+
         <!-- 桌面時鐘小工具：日期導向 -->
         <receiver
             android:name=".widget.DateClockWidgetProvider"
@@ -234,6 +256,71 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_date_info" />
+        </receiver>
+
+        <!-- 桌面小卡：翻頁時鐘 -->
+        <receiver
+            android:name=".widget.FlipClockWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_style_flip">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_flip_clock_info" />
+        </receiver>
+
+        <!-- 桌面小卡：下一個鬧鐘 -->
+        <receiver
+            android:name=".widget.NextAlarmWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_style_next_alarm">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_next_alarm_info" />
+        </receiver>
+
+        <!-- 桌面小卡：互動式鬧鐘列表 -->
+        <receiver
+            android:name=".widget.AlarmListWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_style_alarm_list">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_alarm_list_info" />
+        </receiver>
+
+        <!-- 桌面小卡：群組與專注開關 -->
+        <receiver
+            android:name=".widget.GroupFocusWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_style_group_focus">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_group_focus_info" />
+        </receiver>
+
+        <!-- 桌面小卡：計時器與午休快捷 -->
+        <receiver
+            android:name=".widget.TimerNapWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_style_timer_nap">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_timer_nap_info" />
         </receiver>
 
         <provider

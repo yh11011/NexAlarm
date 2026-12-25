@@ -1,15 +1,20 @@
 package com.nexalarm.app.service
 
+import android.Manifest
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
 import com.nexalarm.app.MainActivity
 import com.nexalarm.app.R
 import com.nexalarm.app.util.LiveUpdateNotificationBridge
@@ -17,8 +22,12 @@ import com.nexalarm.app.util.LiveUpdateSpec
 import com.nexalarm.app.util.NotificationHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 class StopwatchLiveActivityService : Service() {
 
@@ -37,6 +46,8 @@ class StopwatchLiveActivityService : Service() {
 
     private val prefs by lazy { getSharedPreferences("stopwatch_state", Context.MODE_PRIVATE) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var chipTickerJob: Job? = null
+    private var lastPostedChipText: String? = null
     private var notificationDismissedByUser: Boolean = false
     private var lastObservedStartedAt: Long = 0L
 
@@ -105,10 +116,16 @@ class StopwatchLiveActivityService : Service() {
 
     private fun handleNotificationDismissed() {
         notificationDismissedByUser = true
+        chipTickerJob?.cancel()
+        chipTickerJob = null
+        lastPostedChipText = null
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
     }
 
     private fun resetAndStop() {
+        chipTickerJob?.cancel()
+        chipTickerJob = null
+        lastPostedChipText = null
         notificationDismissedByUser = false
         lastObservedStartedAt = 0L
         prefs.edit().clear().apply()
@@ -117,18 +134,29 @@ class StopwatchLiveActivityService : Service() {
         stopSelf()
     }
 
+    private fun isDeviceInteractive(): Boolean =
+        (getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive ?: true
+
     private fun refresh() {
+        chipTickerJob?.cancel()
         val value = elapsed()
         val running = prefs.getBoolean("isRunning", false)
         lastObservedStartedAt = prefs.getLong("startedAt", 0L)
         if (!running && value == 0L) {
             notificationDismissedByUser = false
+            lastPostedChipText = null
             stopSelf()
             return
         }
         if (notificationDismissedByUser) return
 
-        val chipText = LiveUpdateSpec.resolveStopwatchChipText(value, running)
+        val showChipWhenRunning = LiveUpdateNotificationBridge.requiresExplicitRunningChipText()
+        val chipText = LiveUpdateSpec.resolveStopwatchChipText(
+            elapsedMillis = value,
+            running = running,
+            showChipWhenRunning = showChipWhenRunning,
+        )
+        lastPostedChipText = chipText
         val notif = notification(value, running, chipText)
         ServiceCompat.startForeground(
             this,
@@ -147,6 +175,49 @@ class StopwatchLiveActivityService : Service() {
             channelId = NotificationHelper.CHANNEL_ID_STOPWATCH,
             shortCriticalText = chipText,
         )
+
+        if (running && showChipWhenRunning) {
+            startChipTicker()
+        }
+    }
+
+    private fun startChipTicker() {
+        chipTickerJob = scope.launch {
+            while (isActive) {
+                delay(LiveUpdateSpec.computeRunningChipTickIntervalMs(isDeviceInteractive()))
+                if (notificationDismissedByUser) break
+                if (!prefs.getBoolean("isRunning", false)) break
+
+                val value = elapsed()
+                val chipText = LiveUpdateSpec.resolveStopwatchChipText(
+                    elapsedMillis = value,
+                    running = true,
+                    showChipWhenRunning = true,
+                )
+                if (
+                    LiveUpdateSpec.shouldPostLiveUpdate(
+                        lastPostedProgress = null,
+                        currentProgress = null,
+                        lastPostedChipText = lastPostedChipText,
+                        currentChipText = chipText,
+                    )
+                ) {
+                    lastPostedChipText = chipText
+                    if (
+                        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                        ContextCompat.checkSelfPermission(
+                            this@StopwatchLiveActivityService,
+                            Manifest.permission.POST_NOTIFICATIONS,
+                        ) == PackageManager.PERMISSION_GRANTED
+                    ) {
+                        NotificationManagerCompat.from(this@StopwatchLiveActivityService).notify(
+                            NOTIFICATION_ID,
+                            notification(value, running = true, chipText = chipText),
+                        )
+                    }
+                }
+            }
+        }
     }
 
     private fun notification(elapsed: Long, running: Boolean, chipText: String?): Notification {
@@ -211,6 +282,7 @@ class StopwatchLiveActivityService : Service() {
     }
 
     override fun onDestroy() {
+        chipTickerJob?.cancel()
         scope.cancel()
         super.onDestroy()
     }

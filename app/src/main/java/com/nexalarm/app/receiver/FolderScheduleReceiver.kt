@@ -22,6 +22,9 @@ class FolderScheduleReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val changed = FolderScheduleController.handleScheduledTransition(context, expectedTriggerMs)
+                if (changed > 0) {
+                    com.nexalarm.app.widget.WidgetRefreshCoordinator.refreshAllBlocking(context)
+                }
                 Log.d(
                     "FolderScheduleReceiver",
                     "Folder schedule transition handled; expected=$expectedTriggerMs changed=$changed",

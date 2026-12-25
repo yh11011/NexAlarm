@@ -12,11 +12,26 @@ object LiveUpdateSpec {
     const val PROGRESS_MAX = 100
     const val FAST_PROGRESS_TICK_INTERVAL_MS = 2_000L
     const val NORMAL_PROGRESS_TICK_INTERVAL_MS = 5_000L
+    const val RUNNING_CHIP_INTERACTIVE_TICK_INTERVAL_MS = 1_000L
+    const val RUNNING_CHIP_SCREEN_OFF_TICK_INTERVAL_MS = 5_000L
     const val FAST_TICK_THRESHOLD_SECONDS = 60
     const val DIAGNOSTIC_QUERY_DELAY_MS = 350L
 
     private const val MAX_SHORT_ALARM_TITLE_LENGTH = 4
     private const val MEETING_MODE_CHIP_TEXT = "靜音"
+    private val EXPLICIT_RUNNING_CHIP_OEMS = setOf("xiaomi", "redmi", "poco")
+
+    /**
+     * 判斷目前裝置 OEM 是否需要在運行中明確填入 `shortCriticalText`：
+     * - 小米 HyperOS 超級島在 `shortCriticalText == null` 時不會將 Chronometer 渲染於膠囊內，
+     *   而是退回顯示通知標題（「計時器」／「碼錶」），因此需要由 App 主動提供短文字。
+     * - Pixel / AOSP 等原生 Android 16 裝置可交由系統原生 Chronometer 在膠囊中每秒跳動，無須額外更新。
+     */
+    fun requiresExplicitRunningChipText(manufacturer: String?, brand: String?): Boolean {
+        val mfr = manufacturer?.trim()?.lowercase(Locale.US).orEmpty()
+        val brd = brand?.trim()?.lowercase(Locale.US).orEmpty()
+        return mfr in EXPLICIT_RUNNING_CHIP_OEMS || brd in EXPLICIT_RUNNING_CHIP_OEMS
+    }
 
     /**
      * 決定鬧鐘響鈴上島時狀態列膠囊（shortCriticalText）顯示文字：
@@ -52,22 +67,38 @@ object LiveUpdateSpec {
 
     /**
      * 決定計時器狀態列膠囊短文字：
-     * - 運行中一律回傳 null，讓系統原生 Chronometer 自動每秒倒數，避免固定文字覆蓋倒數
+     * - 原生裝置運行中回傳 null，讓系統原生 Chronometer 自動每秒倒數，避免固定文字覆蓋倒數
+     * - 需明確膠囊文字之 OEM（如小米 HyperOS）運行中回傳格式化剩餘時間（≤ 7 字元）
      * - 暫停中且仍有剩餘秒數時，回傳格式化剩餘時間（≤ 7 字元）
      * - 已完成或歸零時回傳 null
      */
-    fun resolveTimerChipText(remainingSeconds: Int, running: Boolean): String? {
-        if (running || remainingSeconds <= 0) return null
+    fun resolveTimerChipText(
+        remainingSeconds: Int,
+        running: Boolean,
+        showChipWhenRunning: Boolean = false,
+    ): String? {
+        if (remainingSeconds <= 0) return null
+        if (running && !showChipWhenRunning) return null
         return formatChipDurationSeconds(remainingSeconds)
     }
 
     /**
      * 決定碼錶狀態列膠囊短文字：
-     * - 運行中一律回傳 null，讓系統原生 Chronometer 自動正計時
+     * - 原生裝置運行中回傳 null，讓系統原生 Chronometer 自動正計時
+     * - 需明確膠囊文字之 OEM（如小米 HyperOS）運行中回傳格式化累計時間（≤ 7 字元，0 秒起算）
      * - 暫停中且已累計時間 > 0 時，回傳格式化累計時間（≤ 7 字元）
      */
-    fun resolveStopwatchChipText(elapsedMillis: Long, running: Boolean): String? {
-        if (running || elapsedMillis <= 0L) return null
+    fun resolveStopwatchChipText(
+        elapsedMillis: Long,
+        running: Boolean,
+        showChipWhenRunning: Boolean = false,
+    ): String? {
+        if (running) {
+            if (!showChipWhenRunning) return null
+            val totalSeconds = (elapsedMillis.coerceAtLeast(0L) / 1000L).toInt()
+            return formatChipDurationSeconds(totalSeconds)
+        }
+        if (elapsedMillis <= 0L) return null
         val totalSeconds = (elapsedMillis / 1000L).coerceAtLeast(1L).toInt()
         return formatChipDurationSeconds(totalSeconds)
     }
@@ -99,6 +130,28 @@ object LiveUpdateSpec {
      */
     fun shouldPostProgressUpdate(lastPostedProgress: Int?, currentProgress: Int): Boolean =
         lastPostedProgress == null || lastPostedProgress != currentProgress
+
+    /**
+     * 計算需主動更新運行中膠囊文字的節流間隔：
+     * - 亮屏互動中：每 1 秒更新，維持平滑即時跳動
+     * - 滅屏／待機中：放寬至每 5 秒更新，兼顧 AOD 顯示與省電
+     */
+    fun computeRunningChipTickIntervalMs(isInteractive: Boolean): Long =
+        if (isInteractive) {
+            RUNNING_CHIP_INTERACTIVE_TICK_INTERVAL_MS
+        } else {
+            RUNNING_CHIP_SCREEN_OFF_TICK_INTERVAL_MS
+        }
+
+    /**
+     * 僅當進度值或膠囊短文字任一實際變化時才發送通知更新，避免無效 notify 觸發系統限流。
+     */
+    fun shouldPostLiveUpdate(
+        lastPostedProgress: Int?,
+        currentProgress: Int?,
+        lastPostedChipText: String?,
+        currentChipText: String?,
+    ): Boolean = lastPostedProgress != currentProgress || lastPostedChipText != currentChipText
 
     /**
      * 將 API 36+ `Build.VERSION.SDK_INT_FULL` 轉為可讀版本（如 3600000 -> "36.0"、3600001 -> "36.1"）。

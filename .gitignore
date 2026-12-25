@@ -114,3 +114,8 @@ alarm_test_*.csv
 alarm_test_*.json
 nexalarm_*.db
 mcp-nexalarm/node_modules/
+
+# Promo video build outputs & candidate audio
+promo-video/out/
+promo-video/public/audio/candidates/
+promo-video/.remotion/

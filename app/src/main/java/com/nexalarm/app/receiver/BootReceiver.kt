@@ -29,6 +29,7 @@ class BootReceiver : BroadcastReceiver() {
                     rescheduleAlarms(context)
                     com.nexalarm.app.util.FocusModeScheduler.syncAndSchedule(context)
                     com.nexalarm.app.data.AiDeviceRepository.enqueue(context)
+                    com.nexalarm.app.widget.WidgetRefreshCoordinator.refreshAllBlocking(context)
                 } finally {
                     pendingResult.finish()
                 }

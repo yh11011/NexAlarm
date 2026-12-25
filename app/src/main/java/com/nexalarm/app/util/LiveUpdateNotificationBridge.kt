@@ -18,6 +18,12 @@ object LiveUpdateNotificationBridge {
 
     const val LOG_TAG = "NexAlarmIsland"
 
+    /**
+     * 判斷目前執行裝置是否需在運行中主動填入 `shortCriticalText`（如小米 HyperOS 超級島）。
+     */
+    fun requiresExplicitRunningChipText(): Boolean =
+        LiveUpdateSpec.requiresExplicitRunningChipText(Build.MANUFACTURER, Build.BRAND)
+
     enum class Kind(val wireName: String) {
         ALARM_RINGING("ALARM_RINGING"),
         TIMER("TIMER"),

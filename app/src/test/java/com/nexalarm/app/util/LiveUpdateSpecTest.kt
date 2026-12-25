@@ -90,6 +90,25 @@ class LiveUpdateSpecTest {
     }
 
     @Test
+    fun timerChipTextShowsRemainingTimeWhileRunningWhenOemRequiresExplicitChip() {
+        assertEquals(
+            "02:00",
+            LiveUpdateSpec.resolveTimerChipText(
+                remainingSeconds = 120,
+                running = true,
+                showChipWhenRunning = true,
+            ),
+        )
+        assertNull(
+            LiveUpdateSpec.resolveTimerChipText(
+                remainingSeconds = 0,
+                running = true,
+                showChipWhenRunning = true,
+            ),
+        )
+    }
+
+    @Test
     fun timerChipTextFormatsPausedRemainingTimeWithinChipLimit() {
         assertEquals("04:32", LiveUpdateSpec.resolveTimerChipText(remainingSeconds = 272, running = false))
         assertEquals("1:05:09", LiveUpdateSpec.resolveTimerChipText(remainingSeconds = 3909, running = false))
@@ -104,6 +123,78 @@ class LiveUpdateSpecTest {
         assertNull(LiveUpdateSpec.resolveStopwatchChipText(elapsedMillis = 0L, running = false))
         assertEquals("00:01", LiveUpdateSpec.resolveStopwatchChipText(elapsedMillis = 400L, running = false))
         assertEquals("01:23", LiveUpdateSpec.resolveStopwatchChipText(elapsedMillis = 83_000L, running = false))
+    }
+
+    @Test
+    fun stopwatchChipTextShowsElapsedTimeWhileRunningWhenOemRequiresExplicitChip() {
+        assertEquals(
+            "00:00",
+            LiveUpdateSpec.resolveStopwatchChipText(
+                elapsedMillis = 0L,
+                running = true,
+                showChipWhenRunning = true,
+            ),
+        )
+        assertEquals(
+            "00:12",
+            LiveUpdateSpec.resolveStopwatchChipText(
+                elapsedMillis = 12_400L,
+                running = true,
+                showChipWhenRunning = true,
+            ),
+        )
+        assertEquals(
+            "1:01:01",
+            LiveUpdateSpec.resolveStopwatchChipText(
+                elapsedMillis = 3_661_000L,
+                running = true,
+                showChipWhenRunning = true,
+            ),
+        )
+    }
+
+    @Test
+    fun oemRunningChipPolicyMatchesXiaomiFamilyAndThrottlesByScreenState() {
+        assertTrue(LiveUpdateSpec.requiresExplicitRunningChipText(manufacturer = "Xiaomi", brand = "Xiaomi"))
+        assertTrue(LiveUpdateSpec.requiresExplicitRunningChipText(manufacturer = "Xiaomi", brand = "Redmi"))
+        assertTrue(LiveUpdateSpec.requiresExplicitRunningChipText(manufacturer = "POCO", brand = "poco"))
+        assertFalse(LiveUpdateSpec.requiresExplicitRunningChipText(manufacturer = "Google", brand = "google"))
+        assertFalse(LiveUpdateSpec.requiresExplicitRunningChipText(manufacturer = "samsung", brand = "samsung"))
+        assertFalse(LiveUpdateSpec.requiresExplicitRunningChipText(manufacturer = null, brand = null))
+
+        assertEquals(
+            LiveUpdateSpec.RUNNING_CHIP_INTERACTIVE_TICK_INTERVAL_MS,
+            LiveUpdateSpec.computeRunningChipTickIntervalMs(isInteractive = true),
+        )
+        assertEquals(
+            LiveUpdateSpec.RUNNING_CHIP_SCREEN_OFF_TICK_INTERVAL_MS,
+            LiveUpdateSpec.computeRunningChipTickIntervalMs(isInteractive = false),
+        )
+
+        assertFalse(
+            LiveUpdateSpec.shouldPostLiveUpdate(
+                lastPostedProgress = 25,
+                currentProgress = 25,
+                lastPostedChipText = "00:45",
+                currentChipText = "00:45",
+            ),
+        )
+        assertTrue(
+            LiveUpdateSpec.shouldPostLiveUpdate(
+                lastPostedProgress = 25,
+                currentProgress = 25,
+                lastPostedChipText = "00:45",
+                currentChipText = "00:44",
+            ),
+        )
+        assertTrue(
+            LiveUpdateSpec.shouldPostLiveUpdate(
+                lastPostedProgress = 25,
+                currentProgress = 26,
+                lastPostedChipText = null,
+                currentChipText = null,
+            ),
+        )
     }
 
     @Test

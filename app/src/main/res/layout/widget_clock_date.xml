@@ -1,60 +1,90 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:gravity="center_vertical"
-    android:orientation="horizontal"
-    android:padding="8dp"
+    android:clickable="true"
     android:contentDescription="@string/open_nex_alarm"
-    android:focusable="true"
-    android:clickable="true">
+    android:focusable="true">
 
-    <TextClock
-        android:id="@+id/widget_text_clock"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:format12Hour="hh:mm"
-        android:format24Hour="HH:mm"
-        android:textColor="@android:color/white"
-        android:textSize="44sp"
-        android:fontFamily="sans-serif-medium"
-        android:shadowColor="#66000000"
-        android:shadowDx="1"
-        android:shadowDy="2"
-        android:shadowRadius="3" />
+    <ImageView
+        android:id="@+id/widget_bg_fill"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/bg_widget_glass_dark_fill"
+        android:visibility="gone" />
+
+    <ImageView
+        android:id="@+id/widget_bg_stroke"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/bg_widget_glass_dark_stroke"
+        android:visibility="gone" />
 
     <LinearLayout
-        android:id="@+id/widget_details"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:gravity="end"
-        android:orientation="vertical"
-        android:layout_marginStart="8dp">
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="14dp">
 
         <TextClock
-            android:id="@+id/widget_date_clock"
-            android:layout_width="wrap_content"
+            android:id="@+id/widget_text_clock"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:format12Hour="EEE, MMM d"
-            android:format24Hour="EEE, MMM d"
-            android:textColor="@android:color/white"
-            android:textSize="14sp"
+            android:layout_weight="1"
+            android:ellipsize="end"
             android:fontFamily="sans-serif-medium"
-            android:alpha="0.88"
+            android:format12Hour="hh:mm"
+            android:format24Hour="HH:mm"
+            android:maxLines="1"
             android:shadowColor="#66000000"
             android:shadowDx="1"
-            android:shadowDy="1"
-            android:shadowRadius="2" />
+            android:shadowDy="2"
+            android:shadowRadius="3"
+            android:textColor="@android:color/white"
+            android:textSize="44sp" />
 
-        <ImageView
-            android:id="@+id/widget_weather_icon"
-            android:layout_width="16dp"
-            android:layout_height="16dp"
-            android:layout_marginTop="2dp"
-            android:contentDescription="@string/widget_weather_sunny"
-            android:src="@drawable/ic_widget_weather_sunny" />
+        <LinearLayout
+            android:id="@+id/widget_details"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:gravity="end"
+            android:orientation="vertical">
+
+            <TextClock
+                android:id="@+id/widget_date_clock"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:alpha="0.88"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:format12Hour="EEE, MMM d"
+                android:format24Hour="EEE, MMM d"
+                android:maxLines="1"
+                android:shadowColor="#66000000"
+                android:shadowDx="1"
+                android:shadowDy="1"
+                android:shadowRadius="2"
+                android:textColor="@android:color/white"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/widget_next_alarm_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:maxLines="1"
+                android:text="⏰ 07:30"
+                android:textColor="#60A5FA"
+                android:textSize="11sp" />
+        </LinearLayout>
     </LinearLayout>
-
-</LinearLayout>
+</FrameLayout>

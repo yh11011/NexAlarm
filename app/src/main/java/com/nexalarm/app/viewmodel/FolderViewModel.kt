@@ -36,6 +36,7 @@ class FolderViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun triggerSync() {
+        com.nexalarm.app.widget.WidgetRefreshCoordinator.refreshAll(getApplication())
         if (settings.authToken != null) {
             AiDeviceRepository.enqueue(getApplication())
         }

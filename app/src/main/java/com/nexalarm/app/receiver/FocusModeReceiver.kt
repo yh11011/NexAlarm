@@ -16,6 +16,7 @@ class FocusModeReceiver : BroadcastReceiver() {
         if (intent.action != FocusModeScheduler.ACTION_FOCUS_MODE_TRANSITION) return
         val expectedTriggerMs = intent.getLongExtra(FocusModeScheduler.EXTRA_EXPECTED_TRIGGER_MS, 0L)
         val active = FocusModeScheduler.handleScheduledTransition(context, expectedTriggerMs)
+        com.nexalarm.app.widget.WidgetRefreshCoordinator.refreshAll(context)
         Log.d("FocusModeReceiver", "Focus mode transition handled; expected=$expectedTriggerMs active=$active")
     }
 }

@@ -26,10 +26,12 @@ NexAlarm is a Kotlin Android alarm application for dependable one-time, recurrin
 | `app/src/main/java/com/nexalarm/app/util/LiveUpdateNotificationBridge.kt` | Exception-isolated Android 16 Live Updates bridge and delayed NexAlarmIsland diagnostics | Changing promoted notification behavior, ProgressStyle, or island diagnostics |
 | `app/src/main/java/com/nexalarm/app/receiver/` | Alarm and boot events | Changing delivery or rescheduling |
 | `app/src/main/java/com/nexalarm/app/service/` | Ringing, meeting-mode, and timer/stopwatch live notification services | Changing sound, vibration, foreground behavior, or notification controls |
+| `app/src/main/java/com/nexalarm/app/widget/` | Home screen stackable widget cards (clocks, flip clock, next alarm, alarm list, group/focus, timer/nap), glassmorphic config UI, and zero-level action receiver | Changing home screen widgets, HyperOS/One UI card stacking, or widget appearance/actions |
 | `app/src/test/` | JVM regression tests | Changing domain or state logic |
 | `app/src/androidTest/` | Device and reliability tests | Changing Android runtime behavior |
 | `scripts/publish_local_release.sh` | Self-hosted alarm.nex11.me release packaging | Publishing local signed APKs |
 | `promo/video/` | Remotion 4 programmatic promo video workspace (9:16 & 16:9, 30fps, 120 BPM) | Updating promo scenes, copy, or Lyria cue sheets |
+| `promo-video/` | Remotion promo & Reels video workspace with audio/screenshot pipeline | Updating Reels or alternate promo cuts |
 
 ## Core Flow
 
