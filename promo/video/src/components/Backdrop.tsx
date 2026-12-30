@@ -1,5 +1,7 @@
 import React from 'react';
-import { AbsoluteFill, Img, staticFile, useCurrentFrame } from 'remotion';
+import { AbsoluteFill, Img, staticFile } from 'remotion';
+import { useCameraState } from '../motion/CameraRig';
+import { useSceneTime } from '../motion/time';
 import { TOKENS } from '../theme/tokens';
 
 interface GoldFleck {
@@ -8,12 +10,13 @@ interface GoldFleck {
   size: number;
   baseAlpha: number;
   phase: number;
-  speed: number;
+  speedRadPerSec: number;
   rotate: number;
+  depth: number; // 0.35 (far) .. 1.0 (near) for multi-plane drift
 }
 
 // Deterministic sprinkled gold-leaf specks (pre-computed, zero runtime allocations)
-const GOLD_FLECKS: GoldFleck[] = Array.from({ length: 42 }, (_, i) => {
+const GOLD_FLECKS: GoldFleck[] = Array.from({ length: 44 }, (_, i) => {
   const s1 = Math.sin(i * 12.9898 + 4.1414) * 43758.5453;
   const r1 = s1 - Math.floor(s1);
   const s2 = Math.sin(i * 78.233 + 1.919) * 24634.6345;
@@ -24,10 +27,11 @@ const GOLD_FLECKS: GoldFleck[] = Array.from({ length: 42 }, (_, i) => {
     x: r1 * 96 + 2,
     y: r2 * 96 + 2,
     size: 2.2 + r3 * 4.2,
-    baseAlpha: 0.14 + (i % 5) * 0.055,
+    baseAlpha: 0.13 + (i % 5) * 0.05,
     phase: i * 0.85,
-    speed: 0.045 + (i % 4) * 0.015,
+    speedRadPerSec: 1.2 + (i % 4) * 0.45,
     rotate: (i * 37) % 180,
+    depth: i % 3 === 0 ? 0.95 : i % 3 === 1 ? 0.6 : 0.35,
   };
 });
 
@@ -42,8 +46,14 @@ export const Backdrop: React.FC<BackdropProps> = ({
   showFrame = true,
   vignetteStrength = 0.78,
 }) => {
-  const frame = useCurrentFrame();
+  const { mountedSec } = useSceneTime();
+  const camera = useCameraState();
   const isGallery = variant === 'gallery';
+
+  // Slightly oversized + off-center framing for ink_night_bg.webp removes the vertical folding-screen hinge seam
+  const imgScale = (isGallery ? 1.08 : 1.26) * camera.bgZoom;
+  const imgShiftX = (isGallery ? 0 : -85) + camera.bgPanX;
+  const imgShiftY = camera.bgPanY;
 
   return (
     <AbsoluteFill
@@ -52,16 +62,20 @@ export const Backdrop: React.FC<BackdropProps> = ({
         overflow: 'hidden',
       }}
     >
-      {/* Static water-ink panoramic painting (no panning to avoid clashing with foreground) */}
+      {/* Parallax water-ink panoramic painting */}
       <Img
         src={staticFile(isGallery ? 'assets/ink_gallery_bg.webp' : 'assets/ink_night_bg.webp')}
         style={{
           position: 'absolute',
-          inset: 0,
-          width: '100%',
-          height: '100%',
+          inset: '-6%',
+          width: '112%',
+          height: '112%',
           objectFit: 'cover',
-          opacity: isGallery ? 0.32 : 0.42,
+          objectPosition: isGallery ? '50% 50%' : '26% 48%',
+          opacity: isGallery ? 0.34 : 0.4,
+          transform: `translate3d(${imgShiftX.toFixed(2)}px, ${imgShiftY.toFixed(2)}px, 0) scale(${imgScale.toFixed(4)})`,
+          transformOrigin: '50% 50%',
+          willChange: 'transform',
         }}
       />
 
@@ -69,16 +83,19 @@ export const Backdrop: React.FC<BackdropProps> = ({
       <AbsoluteFill
         style={{
           background: isGallery
-            ? `radial-gradient(ellipse at 50% 42%, rgba(239,240,237,0.35) 0%, rgba(239,240,237,0.82) 72%, rgba(224,225,220,0.94) 100%)`
-            : `radial-gradient(ellipse at 50% 44%, rgba(12,15,22,0.42) 0%, rgba(9,11,15,${vignetteStrength}) 72%, rgba(5,6,9,0.95) 100%)`,
+            ? 'radial-gradient(ellipse at 50% 42%, rgba(239,240,237,0.34) 0%, rgba(239,240,237,0.82) 72%, rgba(224,225,220,0.95) 100%)'
+            : `radial-gradient(ellipse at 50% 44%, rgba(12,15,22,0.40) 0%, rgba(9,11,15,${vignetteStrength}) 72%, rgba(5,6,9,0.96) 100%)`,
         }}
       />
 
-      {/* Sprinkled gold-leaf particles (low opacity, no CSS blur filters) */}
+      {/* Multi-depth sprinkled gold-leaf particles drifting gently in seconds */}
       <AbsoluteFill style={{ pointerEvents: 'none' }}>
         {GOLD_FLECKS.map((f, idx) => {
-          const twinkle = 0.6 + 0.4 * Math.sin(frame * f.speed + f.phase);
-          const alpha = f.baseAlpha * twinkle * (isGallery ? 0.55 : 1);
+          const twinkle = 0.58 + 0.42 * Math.sin(mountedSec * f.speedRadPerSec + f.phase);
+          const alpha = f.baseAlpha * twinkle * (isGallery ? 0.5 : 1);
+          const driftY = Math.sin(mountedSec * 0.55 + f.phase) * 9 * f.depth;
+          const parallaxX = camera.bgPanX * f.depth * 1.15;
+          const parallaxY = camera.bgPanY * f.depth * 1.15 + driftY;
           return (
             <div
               key={idx}
@@ -89,7 +106,7 @@ export const Backdrop: React.FC<BackdropProps> = ({
                 width: f.size,
                 height: f.size * 0.78,
                 borderRadius: idx % 3 === 0 ? '50%' : 1,
-                transform: `rotate(${f.rotate}deg)`,
+                transform: `translate3d(${parallaxX.toFixed(1)}px, ${parallaxY.toFixed(1)}px, 0) rotate(${f.rotate}deg)`,
                 background: isGallery
                   ? TOKENS.gallery.bronzeAccent
                   : idx % 2 === 0
@@ -115,7 +132,6 @@ export const Backdrop: React.FC<BackdropProps> = ({
             pointerEvents: 'none',
           }}
         >
-          {/* Four corner gold ticks */}
           {[
             { top: -1, left: -1, borderTop: '2px solid', borderLeft: '2px solid', borderTopLeftRadius: 16 },
             { top: -1, right: -1, borderTop: '2px solid', borderRight: '2px solid', borderTopRightRadius: 16 },

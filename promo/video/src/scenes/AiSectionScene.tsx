@@ -1,317 +1,237 @@
 import React from 'react';
-import { AbsoluteFill, Easing, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
-import type { PromoCopy } from '../copy/zh-TW';
-import { useSceneLayout } from '../layout';
-import { TOKENS } from '../theme/tokens';
-import { Backdrop } from '../components/Backdrop';
-import { GoldSweep } from '../components/GoldSweep';
-import { Headline } from '../components/Headline';
-import { PromptBox } from '../components/PromptBox';
-import { PhoneFrame } from '../components/PhoneFrame';
+import { interpolate } from 'remotion';
 import { AlarmRowCard, AppBottomNav, SetCard } from '../components/AppComponents';
+import { PromptBox } from '../components/PromptBox';
+import type { PromoCopy } from '../copy/zh-TW';
+import { MAIN_STORYBOARD } from '../director/storyboard';
+import { EASE, SPRING, progress, springSec, useSceneTime } from '../motion';
+import { PromptToResultTemplate } from '../templates';
+import { TOKENS } from '../theme/tokens';
 
 /**
- * 8-second AI section (global 12.0s - 20.0s, local frames 0..240):
- * - 0..60   (12.0-14.0s): Brand-neutral AI Assistant prompt box rises; @NexAlarm chip pops in
- * - 60..150 (14.0-17.0s): Smooth 3.0s typewriter typing (30 zh-TW chars ~ 10 chars/s)
- * - 150..165(17.0-17.5s): Send button presses with metallic gold flash
- * - 165..240(17.5-20.0s): Switches cleanly to "飛白寫意・留白" light gallery UI; cards fly in
+ * 8-second AI section (global 12.0s - 20.0s):
+ * - 0.00s .. 1.25s: Composer whips in; @NexAlarm MCP chip pops; whip-zoom to 2.2x MACRO
+ * - 1.25s .. 3.25s: Snappy 2.0s single-line typing with real-time horizontal camera tracking RIGHT
+ * - 3.25s .. 3.88s: Whip-pull-back to full prompt -> visible Send tap & golden sparks at 3.88s
+ * - 4.10s .. 4.58s: PromptBox implodes & folds into 3D Metallic-Gold Paper Airplane
+ * - 4.40s .. 5.45s: Paper Airplane flies golden ribbon arc as Light Gallery expands radially
+ * - 5.45s .. 8.00s: Paper Airplane pierces phone -> 3D recoil + 4 water-ink ripples spawn all alarms!
  */
 export const AiSectionScene: React.FC<{ copy: PromoCopy }> = ({ copy }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const layout = useSceneLayout();
-  const scale = layout.phoneWidth / 590;
+  const { fps } = useSceneTime();
+  const board = MAIN_STORYBOARD.aiSection;
 
-  const RESULT_START = 165;
-  const isResultPhase = frame >= RESULT_START;
-  const resultFrame = Math.max(0, frame - RESULT_START);
-
-  // Subtle fade out of prompt composer right before switch
-  const promptOpacity = interpolate(frame, [158, 165], [1, 0], {
-    extrapolateLeft: 'clamp',
-    extrapolateRight: 'clamp',
-  });
-
-  if (!isResultPhase) {
-    const boxWidth = layout.isLandscape ? 1140 : 920;
-
-    return (
-      <AbsoluteFill style={{ opacity: promptOpacity }}>
-        <Backdrop variant="dark" />
-
-        <AbsoluteFill
-          style={{
-            padding: `${layout.padY}px ${layout.padX}px`,
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: layout.isLandscape ? 54 : 74,
-          }}
-        >
-          <Headline
-            title={copy.aiSection.headline}
-            sub={copy.aiSection.sub}
-            align="center"
-            variant="dark"
-            titleSize={layout.headlineSize}
-            subSize={layout.subSize}
-          />
-
-          <PromptBox
-            assistantLabel={copy.aiSection.assistantLabel}
-            connectedBadge={copy.aiSection.connectedBadge}
-            mcpTag={copy.aiSection.mcpTag}
-            promptText={copy.aiSection.promptText}
-            localFrame={frame}
-            typingStartFrame={60}
-            typingEndFrame={150}
-            sendFrame={150}
-            width={boxWidth}
-          />
-        </AbsoluteFill>
-
-        <GoldSweep variant="dark" />
-      </AbsoluteFill>
-    );
-  }
-
-  // Sub-phase B: "飛白寫意・留白" Light Gallery UI with staggered cards flying in
-  const cardSpring = (delay: number) =>
-    spring({
-      frame: Math.max(0, resultFrame - delay),
-      fps,
-      config: { damping: 14, stiffness: 150 },
-    });
-
-  const c1 = cardSpring(4);
-  const c2 = cardSpring(11);
-  const c3 = cardSpring(18);
-  const c4 = cardSpring(26);
-  const toastIn = interpolate(resultFrame, [32, 46], [0, 1], {
-    extrapolateLeft: 'clamp',
-    extrapolateRight: 'clamp',
-    easing: Easing.out(Easing.cubic),
-  });
-
-  const galleryPhone = (
-    <PhoneFrame
-      width={layout.phoneWidth}
-      height={layout.phoneHeight}
-      theme="gallery"
-      statusTime={copy.statusTime}
-    >
-      {/* Top bar */}
-      <div
-        style={{
-          padding: `${Math.round(18 * scale)}px ${Math.round(24 * scale)}px ${Math.round(12 * scale)}px`,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-        }}
-      >
-        <span
-          style={{
-            fontFamily: TOKENS.fonts.sans,
-            fontSize: Math.round(30 * scale),
-            fontWeight: 700,
-            color: TOKENS.gallery.textPrimary,
-          }}
-        >
-          {copy.aiSection.resultHeader}
-        </span>
-
-        <span
-          style={{
-            padding: `${Math.round(6 * scale)}px ${Math.round(14 * scale)}px`,
-            borderRadius: 999,
-            backgroundColor: 'rgba(122, 83, 22, 0.12)',
-            border: `1px solid ${TOKENS.gallery.goldBorder}`,
-            fontFamily: TOKENS.fonts.sans,
-            fontSize: Math.round(16 * scale),
-            fontWeight: 700,
-            color: TOKENS.gallery.bronzeAccent,
-          }}
-        >
-          {copy.aiSection.resultCount}
-        </span>
-      </div>
-
-      {/* Cards flying in */}
-      <div
-        style={{
-          padding: `0 ${Math.round(20 * scale)}px`,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: Math.round(13 * scale),
-        }}
-      >
-        <div
-          style={{
-            opacity: c1,
-            transform: `translateY(${interpolate(c1, [0, 1], [44, 0])}px)`,
-          }}
-        >
-          <SetCard
-            name={copy.aiSection.weekdayTitle}
-            meta={copy.groupsAutoSwitch.autoBadgeWeekday}
-            icon="briefcase"
-            toggleProgress={1}
-            theme="gallery"
-            highlight
-            scale={scale * 0.94}
-          />
-        </div>
-
-        <div
-          style={{
-            opacity: c2,
-            transform: `translateY(${interpolate(c2, [0, 1], [44, 0])}px)`,
-          }}
-        >
-          <AlarmRowCard
-            time={copy.aiSection.weekdayAlarms[0].time}
-            period={copy.aiSection.weekdayAlarms[0].period}
-            label={copy.aiSection.weekdayAlarms[0].label}
-            activeDays={[1, 2, 3, 4, 5]}
-            theme="gallery"
-            scale={scale * 0.9}
-          />
-        </div>
-
-        <div
-          style={{
-            opacity: c3,
-            transform: `translateY(${interpolate(c3, [0, 1], [44, 0])}px)`,
-          }}
-        >
-          <AlarmRowCard
-            time={copy.aiSection.weekdayAlarms[1].time}
-            period={copy.aiSection.weekdayAlarms[1].period}
-            label={copy.aiSection.weekdayAlarms[1].label}
-            activeDays={[1, 2, 3, 4, 5]}
-            theme="gallery"
-            scale={scale * 0.9}
-          />
-        </div>
-
-        <div
-          style={{
-            opacity: c4,
-            transform: `translateY(${interpolate(c4, [0, 1], [44, 0])}px)`,
-          }}
-        >
-          <AlarmRowCard
-            time={copy.aiSection.weekendAlarms[0].time}
-            period={copy.aiSection.weekendAlarms[0].period}
-            label={`${copy.aiSection.weekendTitle} · ${copy.aiSection.weekendAlarms[0].label}`}
-            activeDays={[6, 7]}
-            theme="gallery"
-            scale={scale * 0.9}
-          />
-        </div>
-      </div>
-
-      {/* Synced confirmation pill */}
-      <div
-        style={{
-          marginTop: Math.round(14 * scale),
-          padding: `0 ${Math.round(20 * scale)}px`,
-          opacity: toastIn,
-          transform: `translateY(${interpolate(toastIn, [0, 1], [14, 0])}px)`,
-        }}
-      >
-        <div
-          style={{
-            padding: `${Math.round(11 * scale)}px ${Math.round(16 * scale)}px`,
-            borderRadius: Math.round(12 * scale),
-            backgroundColor: '#181A1B',
-            color: '#F7F4EC',
-            fontFamily: TOKENS.fonts.sans,
-            fontSize: Math.round(17 * scale),
-            fontWeight: 600,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: Math.round(8 * scale),
-          }}
-        >
-          <span style={{ color: TOKENS.dark.emerald }}>✓</span>
-          <span>{copy.aiSection.syncedToast}</span>
-        </div>
-      </div>
-
-      <AppBottomNav activeTab="sets" labels={copy.nav} theme="gallery" scale={scale} />
-    </PhoneFrame>
-  );
+  const typingStartSec = 1.25;
+  const typingEndSec = 3.25;
+  const sendSec = 3.88;
+  const foldStartSec = 4.12;
+  const galleryRevealSec = 4.82;
+  const impactSec = 5.45;
 
   return (
-    <AbsoluteFill>
-      <Backdrop variant="gallery" />
-
-      {layout.isLandscape ? (
-        <AbsoluteFill
-          style={{
-            padding: `${layout.padY}px ${layout.padX}px`,
-            display: 'flex',
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 96,
-          }}
-        >
-          {galleryPhone}
-          <div style={{ flex: 1, maxWidth: 820 }}>
-            <Headline
-              title={copy.aiSection.headline}
-              sub={copy.aiSection.resultCount}
-              align="left"
-              variant="gallery"
-              titleSize={layout.headlineSize}
-              subSize={layout.subSize}
-            />
-          </div>
-        </AbsoluteFill>
-      ) : (
-        <AbsoluteFill
-          style={{
-            padding: `${layout.padY}px ${layout.padX}px 88px`,
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-          }}
-        >
-          <Headline
-            title={copy.aiSection.headline}
-            sub={copy.aiSection.resultCount}
-            align="center"
-            variant="gallery"
-            titleSize={layout.headlineSize}
-            subSize={layout.subSize}
-          />
-          {galleryPhone}
-        </AbsoluteFill>
+    <PromptToResultTemplate
+      promptHeadline={copy.aiSection.headline}
+      promptSub={copy.aiSection.sub}
+      resultHeadline={copy.aiSection.headline}
+      resultSub={copy.aiSection.resultCount}
+      statusTime={copy.statusTime}
+      typingStartSec={typingStartSec}
+      typingEndSec={typingEndSec}
+      sendSec={sendSec}
+      foldStartSec={foldStartSec}
+      galleryRevealSec={galleryRevealSec}
+      impactSec={impactSec}
+      enter={board.enter}
+      exit={board.exit}
+      renderPrompt={(timeSec, boxWidth) => (
+        <PromptBox
+          assistantLabel={copy.aiSection.assistantLabel}
+          connectedBadge={copy.aiSection.connectedBadge}
+          mcpTag={copy.aiSection.mcpTag}
+          promptText={copy.aiSection.promptText}
+          timeSec={timeSec}
+          typingStartSec={typingStartSec}
+          typingEndSec={typingEndSec}
+          sendSec={sendSec}
+          foldStartSec={foldStartSec}
+          width={boxWidth}
+          toolCaption={copy.lang === 'en' ? 'Direct Sync' : '即時同步排程'}
+          singleLineTracking
+        />
       )}
+      renderResultScreen={(afterImpactSec, scale) => {
+        // Before plane impact, phone shows clean empty awaiting canvas; right as water ripples expand,
+        // alarms bloom elastically out of the ripple wave!
+        const c1 = springSec(afterImpactSec, 0.08, fps, SPRING.microTap);
+        const c2 = springSec(afterImpactSec, 0.22, fps, SPRING.microTap);
+        const c3 = springSec(afterImpactSec, 0.36, fps, SPRING.microTap);
+        const c4 = springSec(afterImpactSec, 0.5, fps, SPRING.microTap);
+        const toastIn = progress(afterImpactSec, 0.68, 1.05, EASE.appleOut);
+        const badgeIn = progress(afterImpactSec, 0.04, 0.38, EASE.appleOut);
 
-      {/* Gold hairline sweep right at the dark -> gallery cut */}
-      {resultFrame <= 12 && (
-        <AbsoluteFill style={{ pointerEvents: 'none' }}>
-          <div
-            style={{
-              position: 'absolute',
-              top: '-15%',
-              bottom: '-15%',
-              left: `${interpolate(resultFrame, [0, 12], [-18, 118])}%`,
-              width: 4,
-              transform: 'rotate(14deg)',
-              background: `linear-gradient(180deg, transparent 0%, ${TOKENS.gallery.bronzeAccent} 50%, transparent 100%)`,
-              opacity: interpolate(resultFrame, [0, 3, 12], [0, 0.9, 0]),
-            }}
-          />
-        </AbsoluteFill>
-      )}
-    </AbsoluteFill>
+        return (
+          <>
+            <div
+              style={{
+                padding: `${Math.round(18 * scale)}px ${Math.round(24 * scale)}px ${Math.round(12 * scale)}px`,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
+            >
+              <span
+                style={{
+                  fontFamily: TOKENS.fonts.sans,
+                  fontSize: Math.round(30 * scale),
+                  fontWeight: 700,
+                  color: TOKENS.gallery.textPrimary,
+                }}
+              >
+                {copy.aiSection.resultHeader}
+              </span>
+
+              <span
+                style={{
+                  padding: `${Math.round(6 * scale)}px ${Math.round(14 * scale)}px`,
+                  borderRadius: 999,
+                  backgroundColor: 'rgba(122, 83, 22, 0.12)',
+                  border: `1px solid ${TOKENS.gallery.goldBorder}`,
+                  fontFamily: TOKENS.fonts.sans,
+                  fontSize: Math.round(16 * scale),
+                  fontWeight: 700,
+                  color: TOKENS.gallery.bronzeAccent,
+                  opacity: badgeIn,
+                  transform: `scale(${interpolate(badgeIn, [0, 1], [0.75, 1]).toFixed(3)})`,
+                }}
+              >
+                {copy.aiSection.resultCount}
+              </span>
+            </div>
+
+            <div
+              style={{
+                padding: `0 ${Math.round(20 * scale)}px`,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: Math.round(12 * scale),
+              }}
+            >
+              <div
+                style={{
+                  opacity: c1,
+                  transform: `translate3d(0, ${interpolate(c1, [0, 1], [28, 0]).toFixed(2)}px, 0) scale(${interpolate(c1, [0, 1], [0.78, 1]).toFixed(4)})`,
+                }}
+              >
+                <SetCard
+                  name={copy.aiSection.weekdayTitle}
+                  meta={copy.groupsAutoSwitch.autoBadgeWeekday}
+                  icon="briefcase"
+                  toggleProgress={1}
+                  theme="gallery"
+                  highlight
+                  scale={scale * 0.92}
+                />
+              </div>
+
+              <div
+                style={{
+                  opacity: c2,
+                  transform: `translate3d(0, ${interpolate(c2, [0, 1], [28, 0]).toFixed(2)}px, 0) scale(${interpolate(c2, [0, 1], [0.78, 1]).toFixed(4)})`,
+                }}
+              >
+                <AlarmRowCard
+                  time={copy.aiSection.weekdayAlarms[0].time}
+                  period={copy.aiSection.weekdayAlarms[0].period}
+                  label={copy.aiSection.weekdayAlarms[0].label}
+                  activeDays={[1, 2, 3, 4, 5]}
+                  theme="gallery"
+                  scale={scale * 0.88}
+                />
+              </div>
+
+              <div
+                style={{
+                  opacity: c3,
+                  transform: `translate3d(0, ${interpolate(c3, [0, 1], [28, 0]).toFixed(2)}px, 0) scale(${interpolate(c3, [0, 1], [0.78, 1]).toFixed(4)})`,
+                }}
+              >
+                <AlarmRowCard
+                  time={copy.aiSection.weekdayAlarms[1].time}
+                  period={copy.aiSection.weekdayAlarms[1].period}
+                  label={copy.aiSection.weekdayAlarms[1].label}
+                  activeDays={[1, 2, 3, 4, 5]}
+                  theme="gallery"
+                  scale={scale * 0.88}
+                />
+              </div>
+
+              <div
+                style={{
+                  opacity: c4,
+                  transform: `translate3d(0, ${interpolate(c4, [0, 1], [28, 0]).toFixed(2)}px, 0) scale(${interpolate(c4, [0, 1], [0.78, 1]).toFixed(4)})`,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: Math.round(7 * scale),
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: `0 ${Math.round(6 * scale)}px`,
+                    fontFamily: TOKENS.fonts.sans,
+                    fontSize: Math.round(15 * scale),
+                    fontWeight: 700,
+                    color: TOKENS.gallery.bronzeAccent,
+                  }}
+                >
+                  <span>{copy.aiSection.weekendTitle}</span>
+                  <span>{copy.groupsAutoSwitch.autoBadgeWeekend}</span>
+                </div>
+                <AlarmRowCard
+                  time={copy.aiSection.weekendAlarms[0].time}
+                  period={copy.aiSection.weekendAlarms[0].period}
+                  label={copy.aiSection.weekendAlarms[0].label}
+                  activeDays={[6, 7]}
+                  theme="gallery"
+                  scale={scale * 0.88}
+                />
+              </div>
+            </div>
+
+            <div
+              style={{
+                marginTop: Math.round(12 * scale),
+                padding: `0 ${Math.round(20 * scale)}px`,
+                opacity: toastIn,
+                transform: `translate3d(0, ${interpolate(toastIn, [0, 1], [18, 0]).toFixed(2)}px, 0)`,
+              }}
+            >
+              <div
+                style={{
+                  padding: `${Math.round(11 * scale)}px ${Math.round(16 * scale)}px`,
+                  borderRadius: Math.round(12 * scale),
+                  backgroundColor: '#181A1B',
+                  color: '#F7F4EC',
+                  fontFamily: TOKENS.fonts.sans,
+                  fontSize: Math.round(17 * scale),
+                  fontWeight: 600,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: Math.round(8 * scale),
+                }}
+              >
+                <span style={{ color: TOKENS.dark.emerald }}>✓</span>
+                <span>{copy.aiSection.syncedToast}</span>
+              </div>
+            </div>
+
+            <AppBottomNav activeTab="sets" labels={copy.nav} theme="gallery" scale={scale} />
+          </>
+        );
+      }}
+    />
   );
 };

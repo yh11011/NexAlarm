@@ -1,17 +1,33 @@
-export const FPS = 30;
+export const FPS = 60;
 export const BPM = 120;
 export const BEATS_PER_BAR = 4;
 export const SECONDS_PER_BEAT = 60 / BPM; // 0.5s
-export const FRAMES_PER_BEAT = FPS * SECONDS_PER_BEAT; // 15 frames
-export const FRAMES_PER_BAR = FRAMES_PER_BEAT * BEATS_PER_BAR; // 60 frames (2.0s)
+export const FRAMES_PER_BEAT = FPS * SECONDS_PER_BEAT; // 30 frames @ 60fps
+export const FRAMES_PER_BAR = FRAMES_PER_BEAT * BEATS_PER_BAR; // 120 frames (2.0s)
 
 /**
  * Optional offset (ms) to shift visual cuts once real Lyria 3.5 audio is added.
  */
 export const BEAT_OFFSET_MS = 0;
 
+/**
+ * Default half-window overlap (in seconds) around each beat cut.
+ * A 0.22s pre-roll + 0.22s post-roll gives a 0.44s (~26 frames @ 60fps)
+ * overlapped transition whose visual midpoint lands dead-center on the 120 BPM beat.
+ */
+export const DEFAULT_OVERLAP_HALF_SEC = 0.22;
+
+export type SceneId =
+  | 'hook'
+  | 'groupsIntro'
+  | 'groupsAutoSwitch'
+  | 'aiSection'
+  | 'focusMode'
+  | 'inkThemes'
+  | 'endCard';
+
 export interface SceneSlot {
-  id: string;
+  id: SceneId;
   labelZh: string;
   labelEn: string;
   startSec: number;
@@ -87,7 +103,7 @@ export const MAIN_SCENES: readonly SceneSlot[] = [
 ] as const;
 
 export const MAIN_TOTAL_SECONDS = 32;
-export const MAIN_TOTAL_FRAMES = MAIN_TOTAL_SECONDS * FPS; // 960
+export const MAIN_TOTAL_FRAMES = MAIN_TOTAL_SECONDS * FPS; // 1920 @ 60fps
 
 export const secToFrame = (sec: number): number => {
   const offsetSec = BEAT_OFFSET_MS / 1000;
@@ -96,14 +112,50 @@ export const secToFrame = (sec: number): number => {
 
 export const durToFrames = (sec: number): number => Math.round(sec * FPS);
 
-export const getSceneTiming = (id: string) => {
-  const slot = MAIN_SCENES.find((s) => s.id === id);
-  if (!slot) {
+export interface SceneTiming {
+  /** Sequence mount start frame (includes pre-roll overlap) */
+  from: number;
+  /** Sequence mounted duration in frames (includes pre-roll + post-roll overlap) */
+  durationInFrames: number;
+  /** Musical beat start in seconds */
+  startSec: number;
+  /** Musical beat duration in seconds */
+  durationSec: number;
+  /** Seconds mounted BEFORE musical startSec (0 for first scene) */
+  enterOverlapSec: number;
+  /** Seconds mounted AFTER musical startSec + durationSec (0 for last scene) */
+  exitOverlapSec: number;
+  slot: SceneSlot;
+}
+
+export const getSceneTiming = (
+  id: SceneId,
+  options?: { enterOverlapSec?: number; exitOverlapSec?: number },
+): SceneTiming => {
+  const index = MAIN_SCENES.findIndex((s) => s.id === id);
+  if (index === -1) {
     throw new Error(`Unknown scene id: ${id}`);
   }
+  const slot = MAIN_SCENES[index];
+  const isFirst = index === 0;
+  const isLast = index === MAIN_SCENES.length - 1;
+
+  const enterOverlapSec = isFirst ? 0 : (options?.enterOverlapSec ?? DEFAULT_OVERLAP_HALF_SEC);
+  const exitOverlapSec = isLast ? 0 : (options?.exitOverlapSec ?? DEFAULT_OVERLAP_HALF_SEC);
+
+  const rawStartFrame = secToFrame(slot.startSec - enterOverlapSec);
+  const rawEndFrame = Math.min(
+    MAIN_TOTAL_FRAMES,
+    secToFrame(slot.startSec + slot.durationSec + exitOverlapSec),
+  );
+
   return {
-    from: secToFrame(slot.startSec),
-    durationInFrames: durToFrames(slot.durationSec),
+    from: rawStartFrame,
+    durationInFrames: Math.max(1, rawEndFrame - rawStartFrame),
+    startSec: slot.startSec,
+    durationSec: slot.durationSec,
+    enterOverlapSec,
+    exitOverlapSec,
     slot,
   };
 };

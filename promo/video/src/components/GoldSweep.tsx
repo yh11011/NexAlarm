@@ -1,26 +1,22 @@
 import React from 'react';
-import { AbsoluteFill, Easing, interpolate, useCurrentFrame } from 'remotion';
+import { AbsoluteFill, interpolate } from 'remotion';
+import { EASE } from '../motion/easing';
+import { progress, useSceneTime } from '../motion/time';
 import { TOKENS } from '../theme/tokens';
 
 /**
- * Clean hairline metallic gold sweep transition (replaces heavy InkWipe).
- * Plays at the start of a scene (frames 0..12) to create a crisp rhythmic beat cut.
+ * Clean hairline metallic gold sweep transition (time-driven, FPS independent).
  */
 export const GoldSweep: React.FC<{
-  duration?: number;
+  durationSec?: number;
   variant?: 'dark' | 'gallery';
-}> = ({ duration = 12, variant = 'dark' }) => {
-  const frame = useCurrentFrame();
-  if (frame > duration) return null;
+}> = ({ durationSec = 0.42, variant = 'dark' }) => {
+  const { timeSec } = useSceneTime();
+  if (timeSec < -0.08 || timeSec > durationSec) return null;
 
-  const progress = interpolate(frame, [0, duration], [0, 1], {
-    extrapolateLeft: 'clamp',
-    extrapolateRight: 'clamp',
-    easing: Easing.out(Easing.cubic),
-  });
-
-  const xPct = interpolate(progress, [0, 1], [-18, 118]);
-  const alpha = interpolate(progress, [0, 0.2, 0.75, 1], [0, 0.9, 0.75, 0]);
+  const p = progress(timeSec, -0.05, durationSec, EASE.appleOut);
+  const xPct = interpolate(p, [0, 1], [-18, 118]);
+  const alpha = interpolate(p, [0, 0.2, 0.75, 1], [0, 0.85, 0.65, 0]);
   const isGallery = variant === 'gallery';
 
   return (
@@ -48,14 +44,21 @@ export const GoldSweep: React.FC<{
 
 /**
  * Subtle diagonal metallic sheen sweeping across a badge, card border, or logo.
+ * Driven purely in seconds so 30fps and 60fps glide at the exact same speed.
  */
 export const MetallicShimmer: React.FC<{
+  periodSec?: number;
+  offsetSec?: number;
+  /** Legacy fallback in 30fps frames if passed */
   periodFrames?: number;
   offsetFrames?: number;
   intensity?: number;
-}> = ({ periodFrames = 75, offsetFrames = 0, intensity = 0.45 }) => {
-  const frame = useCurrentFrame();
-  const cycle = ((frame + offsetFrames) % periodFrames) / periodFrames;
+}> = ({ periodSec, offsetSec, periodFrames, offsetFrames, intensity = 0.42 }) => {
+  const { mountedSec } = useSceneTime();
+  const effectivePeriod = periodSec ?? (periodFrames ? periodFrames / 30 : 2.6);
+  const effectiveOffset = offsetSec ?? (offsetFrames ? offsetFrames / 30 : 0);
+
+  const cycle = (((mountedSec + effectiveOffset) % effectivePeriod) + effectivePeriod) % effectivePeriod / effectivePeriod;
   const pos = interpolate(cycle, [0, 0.45, 1], [-45, 145, 145]);
   const opacity = interpolate(cycle, [0, 0.12, 0.35, 0.45], [0, intensity, intensity, 0], {
     extrapolateLeft: 'clamp',

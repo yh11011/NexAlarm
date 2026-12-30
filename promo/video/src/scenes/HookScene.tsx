@@ -1,145 +1,74 @@
 import React from 'react';
-import { AbsoluteFill, Easing, interpolate, useCurrentFrame } from 'remotion';
 import type { PromoCopy } from '../copy/zh-TW';
-import { useSceneLayout } from '../layout';
-import { TOKENS } from '../theme/tokens';
-import { Backdrop } from '../components/Backdrop';
-import { GoldToggle } from '../components/AppComponents';
-import { Headline } from '../components/Headline';
+import { MAIN_STORYBOARD } from '../director/storyboard';
+import { HookGridTemplate, type HookScrollAlarmItem } from '../templates';
 
-const ALARM_TIMES = ['06:30', '06:40', '06:50', '07:00', '07:30', '12:00', '18:30', '22:30'];
+/**
+ * 22 realistic, disorganized random-time alarms inside a cluttered alarm app
+ * to convey the pain of scrolling through an endless wall of switches.
+ */
+const RANDOM_ALARMS_ZH: readonly HookScrollAlarmItem[] = [
+  { time: '06:13', label: '早起第一響', enabled: true, days: [1, 2, 3, 4, 5] },
+  { time: '06:24', label: '再賴五分鐘', enabled: true, days: [1, 2, 3, 4, 5] },
+  { time: '06:31', label: '真的要起床', enabled: false, days: [1, 3, 5] },
+  { time: '06:38', label: '出門倒數', enabled: true, days: [1, 2, 3, 4, 5] },
+  { time: '06:45', label: '趕公車', enabled: true, days: [1, 2, 4] },
+  { time: '06:53', label: '備用鬧鐘', enabled: false, days: [1, 2, 3, 4, 5] },
+  { time: '07:04', label: '專案晨會', enabled: true, days: [1, 2, 3, 4, 5] },
+  { time: '07:19', label: '週二早課', enabled: false, days: [2, 4] },
+  { time: '07:28', label: '最後警告', enabled: true, days: [1, 2, 3, 4, 5] },
+  { time: '08:07', label: '吃維他命', enabled: false, days: [1, 2, 3, 4, 5, 6, 7] },
+  { time: '09:15', label: '週末喚醒', enabled: true, days: [6, 7] },
+  { time: '10:42', label: '喝水提醒', enabled: false, days: [1, 2, 3, 4, 5] },
+  { time: '11:55', label: '準備午休', enabled: true, days: [1, 2, 3, 4, 5] },
+  { time: '12:30', label: '午休結束', enabled: false, days: [1, 2, 3, 4, 5] },
+  { time: '13:47', label: '下午會議', enabled: true, days: [1, 3, 4] },
+  { time: '15:18', label: '站起來走走', enabled: false, days: [1, 2, 3, 4, 5] },
+  { time: '16:50', label: '收尾交接', enabled: true, days: [5] },
+  { time: '18:22', label: '健身提醒', enabled: true, days: [2, 4, 6] },
+  { time: '19:40', label: '領包裹', enabled: false, days: [3] },
+  { time: '21:14', label: '看書時間', enabled: true, days: [1, 2, 3, 4, 5, 6, 7] },
+  { time: '22:08', label: '準備洗漱', enabled: false, days: [1, 2, 3, 4, 5] },
+  { time: '22:48', label: '放下手機', enabled: true, days: [1, 2, 3, 4, 5, 7] },
+];
+
+const RANDOM_ALARMS_EN: readonly HookScrollAlarmItem[] = [
+  { time: '06:13', label: 'Wake up #1', enabled: true, days: [1, 2, 3, 4, 5] },
+  { time: '06:24', label: '5 more min', enabled: true, days: [1, 2, 3, 4, 5] },
+  { time: '06:31', label: 'Really get up', enabled: false, days: [1, 3, 5] },
+  { time: '06:38', label: 'Commute prep', enabled: true, days: [1, 2, 3, 4, 5] },
+  { time: '06:45', label: 'Catch bus', enabled: true, days: [1, 2, 4] },
+  { time: '06:53', label: 'Backup alarm', enabled: false, days: [1, 2, 3, 4, 5] },
+  { time: '07:04', label: 'Stand-up', enabled: true, days: [1, 2, 3, 4, 5] },
+  { time: '07:19', label: 'Tue class', enabled: false, days: [2, 4] },
+  { time: '07:28', label: 'Final call', enabled: true, days: [1, 2, 3, 4, 5] },
+  { time: '08:07', label: 'Vitamins', enabled: false, days: [1, 2, 3, 4, 5, 6, 7] },
+  { time: '09:15', label: 'Weekend wake', enabled: true, days: [6, 7] },
+  { time: '10:42', label: 'Hydrate', enabled: false, days: [1, 2, 3, 4, 5] },
+  { time: '11:55', label: 'Lunch break', enabled: true, days: [1, 2, 3, 4, 5] },
+  { time: '12:30', label: 'Back to desk', enabled: false, days: [1, 2, 3, 4, 5] },
+  { time: '13:47', label: 'Sync call', enabled: true, days: [1, 3, 4] },
+  { time: '15:18', label: 'Stretch', enabled: false, days: [1, 2, 3, 4, 5] },
+  { time: '16:50', label: 'Wrap up', enabled: true, days: [5] },
+  { time: '18:22', label: 'Workout', enabled: true, days: [2, 4, 6] },
+  { time: '19:40', label: 'Pick up mail', enabled: false, days: [3] },
+  { time: '21:14', label: 'Read', enabled: true, days: [1, 2, 3, 4, 5, 6, 7] },
+  { time: '22:08', label: 'Wind down', enabled: false, days: [1, 2, 3, 4, 5] },
+  { time: '22:48', label: 'Phone away', enabled: true, days: [1, 2, 3, 4, 5, 7] },
+];
 
 export const HookScene: React.FC<{ copy: PromoCopy }> = ({ copy }) => {
-  const frame = useCurrentFrame();
-  const layout = useSceneLayout();
-
-  const cols = layout.isLandscape ? 4 : 2;
-
-  // Fade out slightly in the final 6 frames for crisp handoff
-  const exitOpacity = interpolate(frame, [52, 60], [1, 0.2], {
-    extrapolateLeft: 'clamp',
-    extrapolateRight: 'clamp',
-  });
+  const board = MAIN_STORYBOARD.hook;
+  const items = copy.lang === 'en' ? RANDOM_ALARMS_EN : RANDOM_ALARMS_ZH;
 
   return (
-    <AbsoluteFill style={{ opacity: exitOpacity }}>
-      <Backdrop variant="dark" vignetteStrength={0.84} />
-
-      {/* Full-bleed wall of chaotic alarm toggles */}
-      <AbsoluteFill
-        style={{
-          padding: layout.isLandscape ? '92px 120px 280px' : '150px 76px 520px',
-          display: 'grid',
-          gridTemplateColumns: `repeat(${cols}, 1fr)`,
-          gridAutoRows: layout.isLandscape ? '210px' : '220px',
-          gap: layout.isLandscape ? 22 : 20,
-          alignContent: 'center',
-        }}
-      >
-        {ALARM_TIMES.map((time, idx) => {
-          const appear = interpolate(frame, [idx * 2, idx * 2 + 8], [0, 1], {
-            extrapolateLeft: 'clamp',
-            extrapolateRight: 'clamp',
-            easing: Easing.out(Easing.cubic),
-          });
-          // Rapid manual toggling back and forth
-          const toggleStep = Math.floor((frame + idx * 5) / 9) % 2;
-          const toggleFrac = ((frame + idx * 5) % 9) / 9;
-          const toggleProg =
-            toggleStep === 0
-              ? interpolate(toggleFrac, [0, 0.45], [0, 1], { extrapolateRight: 'clamp' })
-              : interpolate(toggleFrac, [0, 0.45], [1, 0], { extrapolateRight: 'clamp' });
-
-          return (
-            <div
-              key={time}
-              style={{
-                borderRadius: 18,
-                padding: layout.isLandscape ? '24px 26px' : '24px 26px',
-                backgroundColor:
-                  toggleProg > 0.5 ? 'rgba(24, 29, 39, 0.90)' : 'rgba(16, 19, 26, 0.72)',
-                border:
-                  toggleProg > 0.5
-                    ? '1.5px solid rgba(212, 175, 55, 0.46)'
-                    : '1.5px solid rgba(255, 255, 255, 0.12)',
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                opacity: appear * 0.94,
-                transform: `translateY(${interpolate(appear, [0, 1], [16, 0])}px)`,
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span
-                  style={{
-                    fontFamily: TOKENS.fonts.digits,
-                    fontSize: layout.isLandscape ? 48 : 50,
-                    fontWeight: 600,
-                    fontVariantNumeric: 'lining-nums tabular-nums',
-                    color: toggleProg > 0.5 ? TOKENS.dark.textPrimary : TOKENS.dark.textMuted,
-                  }}
-                >
-                  {time}
-                </span>
-                <GoldToggle progress={toggleProg} theme="night" scale={layout.isLandscape ? 0.8 : 0.84} />
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div
-                  style={{
-                    fontFamily: TOKENS.fonts.sans,
-                    fontSize: 21,
-                    color: toggleProg > 0.5 ? TOKENS.dark.textSecondary : TOKENS.dark.textMuted,
-                  }}
-                >
-                  {copy.hook.alarmLabels[idx] ?? ''}
-                </div>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  {[0, 1, 2, 3, 4, 5, 6].map((d) => (
-                    <div
-                      key={d}
-                      style={{
-                        width: 18,
-                        height: 4,
-                        borderRadius: 2,
-                        backgroundColor:
-                          toggleProg > 0.5 && d < 5
-                            ? TOKENS.dark.goldMid
-                            : 'rgba(255,255,255,0.12)',
-                      }}
-                    />
-                  ))}
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </AbsoluteFill>
-
-      {/* Bottom dark gradient scrim for unmistakable hook typography */}
-      <AbsoluteFill
-        style={{
-          background: layout.isLandscape
-            ? 'linear-gradient(180deg, rgba(9,11,15,0) 56%, rgba(9,11,15,0.92) 76%, rgba(9,11,15,0.98) 100%)'
-            : 'linear-gradient(180deg, rgba(9,11,15,0) 64%, rgba(9,11,15,0.92) 78%, rgba(9,11,15,0.98) 100%)',
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'flex-end',
-          alignItems: 'center',
-          paddingBottom: layout.isLandscape ? 78 : 180,
-          paddingLeft: layout.padX,
-          paddingRight: layout.padX,
-        }}
-      >
-        <Headline
-          title={copy.hook.headline}
-          sub={copy.hook.sub}
-          align="center"
-          variant="dark"
-          titleSize={layout.isLandscape ? 72 : 66}
-          subSize={layout.isLandscape ? 30 : 30}
-        />
-      </AbsoluteFill>
-    </AbsoluteFill>
+    <HookGridTemplate
+      headline={copy.hook.headline}
+      sub={copy.hook.sub}
+      appTitle={copy.nav.alarms}
+      items={items}
+      enter={board.enter}
+      exit={board.exit}
+    />
   );
 };

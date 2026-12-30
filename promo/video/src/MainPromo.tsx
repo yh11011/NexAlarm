@@ -1,18 +1,32 @@
 import React, { useEffect, useState } from 'react';
 import { AbsoluteFill, continueRender, delayRender, Sequence } from 'remotion';
+import { Backdrop } from './components/Backdrop';
 import { getCopy, type PromoLang } from './copy';
-import { ensurePromoFontsLoaded } from './theme/fonts';
-import { getSceneTiming } from './timeline';
-import { HookScene } from './scenes/HookScene';
-import { GroupsIntroScene } from './scenes/GroupsIntroScene';
-import { GroupsAutoSwitchScene } from './scenes/GroupsAutoSwitchScene';
+import type { PromoCopy } from './copy/zh-TW';
+import { MAIN_STORYBOARD } from './director/storyboard';
+import { SceneTimingProvider } from './motion';
 import { AiSectionScene } from './scenes/AiSectionScene';
-import { FocusModeScene } from './scenes/FocusModeScene';
-import { InkThemesScene } from './scenes/InkThemesScene';
 import { EndCardScene } from './scenes/EndCardScene';
+import { FocusModeScene } from './scenes/FocusModeScene';
+import { GroupsAutoSwitchScene } from './scenes/GroupsAutoSwitchScene';
+import { GroupsIntroScene } from './scenes/GroupsIntroScene';
+import { HookScene } from './scenes/HookScene';
+import { InkThemesScene } from './scenes/InkThemesScene';
+import { ensurePromoFontsLoaded } from './theme/fonts';
+import { getSceneTiming, MAIN_SCENES, MAIN_TOTAL_SECONDS, type SceneId } from './timeline';
 
 export type MainPromoProps = {
   lang?: PromoLang;
+};
+
+const SCENE_COMPONENTS: Record<SceneId, React.FC<{ copy: PromoCopy }>> = {
+  hook: HookScene,
+  groupsIntro: GroupsIntroScene,
+  groupsAutoSwitch: GroupsAutoSwitchScene,
+  aiSection: AiSectionScene,
+  focusMode: FocusModeScene,
+  inkThemes: InkThemesScene,
+  endCard: EndCardScene,
 };
 
 export const MainPromo: React.FC<MainPromoProps> = ({ lang = 'zh-TW' }) => {
@@ -28,43 +42,50 @@ export const MainPromo: React.FC<MainPromoProps> = ({ lang = 'zh-TW' }) => {
   }, [fontHandle]);
 
   const copy = getCopy(lang);
-  const sHook = getSceneTiming('hook');
-  const sGroupsIntro = getSceneTiming('groupsIntro');
-  const sGroupsAuto = getSceneTiming('groupsAutoSwitch');
-  const sAi = getSceneTiming('aiSection');
-  const sFocus = getSceneTiming('focusMode');
-  const sInk = getSceneTiming('inkThemes');
-  const sEnd = getSceneTiming('endCard');
 
   return (
     <AbsoluteFill style={{ backgroundColor: '#090B0F' }}>
-      <Sequence from={sHook.from} durationInFrames={sHook.durationInFrames} name="01-Hook">
-        <HookScene copy={copy} />
-      </Sequence>
+      {/* Shared persistent dark ink-wash world backdrop across all 32s so 3D spins & whip-pans never show seams */}
+      <SceneTimingProvider
+        value={{
+          startSec: 0,
+          durationSec: MAIN_TOTAL_SECONDS,
+          enterOverlapSec: 0,
+          exitOverlapSec: 0,
+        }}
+      >
+        <Backdrop variant="dark" showFrame vignetteStrength={0.8} />
+      </SceneTimingProvider>
 
-      <Sequence from={sGroupsIntro.from} durationInFrames={sGroupsIntro.durationInFrames} name="02-SetsIntro">
-        <GroupsIntroScene copy={copy} />
-      </Sequence>
+      {MAIN_SCENES.map((slot, idx) => {
+        const board = MAIN_STORYBOARD[slot.id];
+        const timing = getSceneTiming(slot.id, {
+          enterOverlapSec: board.enterOverlapSec,
+          exitOverlapSec: board.exitOverlapSec,
+        });
+        const SceneComponent = SCENE_COMPONENTS[slot.id];
+        const sequenceName = `${String(idx + 1).padStart(2, '0')}-${slot.id}`;
 
-      <Sequence from={sGroupsAuto.from} durationInFrames={sGroupsAuto.durationInFrames} name="03-SetsAutoSwitch">
-        <GroupsAutoSwitchScene copy={copy} />
-      </Sequence>
-
-      <Sequence from={sAi.from} durationInFrames={sAi.durationInFrames} name="04-AiSection">
-        <AiSectionScene copy={copy} />
-      </Sequence>
-
-      <Sequence from={sFocus.from} durationInFrames={sFocus.durationInFrames} name="05-FocusMode">
-        <FocusModeScene copy={copy} />
-      </Sequence>
-
-      <Sequence from={sInk.from} durationInFrames={sInk.durationInFrames} name="06-InkThemes">
-        <InkThemesScene copy={copy} />
-      </Sequence>
-
-      <Sequence from={sEnd.from} durationInFrames={sEnd.durationInFrames} name="07-EndCard">
-        <EndCardScene copy={copy} />
-      </Sequence>
+        return (
+          <Sequence
+            key={slot.id}
+            from={timing.from}
+            durationInFrames={timing.durationInFrames}
+            name={sequenceName}
+          >
+            <SceneTimingProvider
+              value={{
+                startSec: timing.startSec,
+                durationSec: timing.durationSec,
+                enterOverlapSec: timing.enterOverlapSec,
+                exitOverlapSec: timing.exitOverlapSec,
+              }}
+            >
+              <SceneComponent copy={copy} />
+            </SceneTimingProvider>
+          </Sequence>
+        );
+      })}
     </AbsoluteFill>
   );
 };

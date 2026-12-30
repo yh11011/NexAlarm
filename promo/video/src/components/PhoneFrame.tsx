@@ -9,6 +9,7 @@ export interface PhoneFrameProps {
   theme?: 'night' | 'gallery' | 'song';
   statusTime?: string;
   showShimmer?: boolean;
+  hideStatusBar?: boolean;
   children: React.ReactNode;
 }
 
@@ -22,6 +23,7 @@ export const PhoneFrame: React.FC<PhoneFrameProps> = ({
   theme = 'night',
   statusTime = '07:00',
   showShimmer = true,
+  hideStatusBar = false,
   children,
 }) => {
   const isLight = theme === 'gallery' || theme === 'song';
@@ -64,7 +66,7 @@ export const PhoneFrame: React.FC<PhoneFrameProps> = ({
         flexShrink: 0,
       }}
     >
-      {showShimmer && <MetallicShimmer periodFrames={90} intensity={0.28} />}
+      {showShimmer && <MetallicShimmer periodSec={3.0} intensity={0.28} />}
 
       {/* Inner Android screen */}
       <div
@@ -107,6 +109,7 @@ export const PhoneFrame: React.FC<PhoneFrameProps> = ({
         />
 
         {/* Authentic Android Status Bar (07:00 + punch-hole camera + Material Wi-Fi/Signal/Battery) */}
+        {!hideStatusBar && (
         <div
           style={{
             position: 'relative',
@@ -150,6 +153,7 @@ export const PhoneFrame: React.FC<PhoneFrameProps> = ({
             </svg>
           </div>
         </div>
+        )}
 
         {/* Screen content */}
         <div

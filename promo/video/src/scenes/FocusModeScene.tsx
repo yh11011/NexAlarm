@@ -1,124 +1,178 @@
 import React from 'react';
-import { AbsoluteFill, Easing, interpolate, useCurrentFrame } from 'remotion';
+import { interpolate } from 'remotion';
+import { GoldToggle } from '../components/AppComponents';
 import type { PromoCopy } from '../copy/zh-TW';
+import { MAIN_STORYBOARD } from '../director/storyboard';
 import { useSceneLayout } from '../layout';
+import { EASE, progress, useSceneTime } from '../motion';
+import type { CameraKeyframe } from '../motion';
+import { HeroPhoneTemplate } from '../templates';
 import { TOKENS } from '../theme/tokens';
-import { Backdrop } from '../components/Backdrop';
-import { GoldSweep } from '../components/GoldSweep';
-import { Headline } from '../components/Headline';
-import { PhoneFrame } from '../components/PhoneFrame';
-import { AppBottomNav, GoldToggle } from '../components/AppComponents';
 
 export const FocusModeScene: React.FC<{ copy: PromoCopy }> = ({ copy }) => {
-  const frame = useCurrentFrame();
+  const { timeSec, durationSec } = useSceneTime();
   const layout = useSceneLayout();
   const scale = layout.phoneWidth / 590;
+  const board = MAIN_STORYBOARD.focusMode;
 
-  // Focus Mode toggle switches ON smoothly at frames 18..34
-  const focusToggle = interpolate(frame, [18, 34], [0, 1], {
-    extrapolateLeft: 'clamp',
-    extrapolateRight: 'clamp',
-    easing: Easing.inOut(Easing.cubic),
-  });
+  // Focus Mode toggle switches ON smoothly at 0.58s..1.16s
+  const focusToggle = progress(timeSec, 0.58, 1.16, EASE.appleInOut);
 
-  // Silent visual notification banner slides in at frames 64..82
-  const bannerSlide = interpolate(frame, [64, 80], [0, 1], {
-    extrapolateLeft: 'clamp',
-    extrapolateRight: 'clamp',
-    easing: Easing.out(Easing.cubic),
-  });
+  // Silent visual notification banner slides into a clean dedicated top zone at 2.10s..2.65s (global 22.1s)
+  const bannerSlide = progress(timeSec, 2.1, 2.68, EASE.appleOut);
 
-  const phone = (
-    <PhoneFrame
-      width={layout.phoneWidth}
-      height={layout.phoneHeight}
-      theme="night"
+  // Dramatic Macro Close-Up on Focus Mode toggle (1.72x) -> Pan Up to Silent Banner -> Wide Calm Settle (1.02x)
+  const cameraKeyframes: readonly CameraKeyframe[] = layout.isLandscape
+    ? [
+        { atSec: 0, zoom: 1.04, panX: 40, panY: 0, tiltY: 4.5, tiltX: 2.5 },
+        { atSec: 0.95, zoom: 1.72, panX: 630, panY: 95, tiltY: -3.5, tiltX: 2.0, easing: EASE.appleInOut },
+        { atSec: 2.0, zoom: 1.66, panX: 605, panY: 165, tiltY: -4.2, tiltX: 2.4, easing: EASE.cinematic },
+        { atSec: 2.9, zoom: 1.32, panX: 290, panY: 110, tiltY: -1.8, tiltX: 1.2, easing: EASE.appleInOut },
+        { atSec: durationSec - 0.35, zoom: 1.01, panX: 0, panY: 0, tiltY: -2.0, tiltX: 0, easing: EASE.appleInOut },
+      ]
+    : [
+        { atSec: 0, zoom: 1.04, panX: 0, panY: 10, tiltY: 4.2, tiltX: 2.5 },
+        { atSec: 0.95, zoom: 1.7, panX: -20, panY: -85, tiltY: -3.2, tiltX: 2.0, easing: EASE.appleInOut },
+        { atSec: 2.0, zoom: 1.64, panX: 0, panY: 48, tiltY: -3.8, tiltX: 2.2, easing: EASE.cinematic },
+        { atSec: 2.95, zoom: 1.36, panX: 0, panY: 36, tiltY: -1.5, tiltX: 1.0, easing: EASE.appleInOut },
+        { atSec: durationSec - 0.35, zoom: 1.01, panX: 0, panY: 0, tiltY: -2.0, tiltX: 0, easing: EASE.appleInOut },
+      ];
+
+  return (
+    <HeroPhoneTemplate
+      headline={copy.focusMode.headline}
+      sub={copy.focusMode.sub}
+      phoneTheme="night"
+      backdropVariant="dark"
       statusTime="10:30"
+      enter={board.enter}
+      exit={board.exit}
+      cameraKeyframes={cameraKeyframes}
     >
-      {/* Floating silent visual alert banner (proving no sound, no vibrate, visual alert still shows) */}
+      {/* Settings top header with back chevron (Settings is a subpage, not the Alarm bottom tab) */}
       <div
         style={{
-          position: 'absolute',
-          top: Math.round(6 * scale),
-          left: Math.round(16 * scale),
-          right: Math.round(16 * scale),
-          zIndex: 10,
-          transform: `translateY(${interpolate(bannerSlide, [0, 1], [-120, 0])}px)`,
-          opacity: bannerSlide,
-          borderRadius: Math.round(16 * scale),
-          padding: `${Math.round(11 * scale)}px ${Math.round(15 * scale)}px`,
-          backgroundColor: 'rgba(18, 22, 31, 0.97)',
-          border: `1.5px solid ${TOKENS.dark.goldMid}`,
-          boxShadow: '0 14px 34px rgba(0,0,0,0.75)',
+          padding: `${Math.round(18 * scale)}px ${Math.round(24 * scale)}px ${Math.round(12 * scale)}px`,
           display: 'flex',
           alignItems: 'center',
-          gap: Math.round(12 * scale),
+          justifyContent: 'space-between',
         }}
       >
-        {/* Muted bell icon */}
-        <div
-          style={{
-            width: Math.round(36 * scale),
-            height: Math.round(36 * scale),
-            borderRadius: '50%',
-            backgroundColor: 'rgba(212, 175, 55, 0.16)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexShrink: 0,
-          }}
-        >
-          <svg width={Math.round(19 * scale)} height={Math.round(19 * scale)} viewBox="0 0 24 24" fill="none">
-            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" stroke={TOKENS.dark.goldLight} strokeWidth="2" strokeLinecap="round" />
-            <path d="M3 3L21 21" stroke={TOKENS.dark.goldMid} strokeWidth="2.2" strokeLinecap="round" />
+        <div style={{ display: 'flex', alignItems: 'center', gap: Math.round(12 * scale) }}>
+          <svg width={Math.round(22 * scale)} height={Math.round(22 * scale)} viewBox="0 0 24 24" fill="none">
+            <path
+              d="M15 18L9 12L15 6"
+              stroke={TOKENS.dark.textSecondary}
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
           </svg>
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: Math.round(2 * scale) }}>
           <span
             style={{
               fontFamily: TOKENS.fonts.sans,
-              fontSize: Math.round(17 * scale),
+              fontSize: Math.round(28 * scale),
               fontWeight: 700,
               color: TOKENS.dark.textPrimary,
             }}
           >
-            {copy.focusMode.visualBannerTitle}
-          </span>
-          <span
-            style={{
-              fontFamily: TOKENS.fonts.sans,
-              fontSize: Math.round(14 * scale),
-              color: TOKENS.dark.goldLight,
-            }}
-          >
-            {copy.focusMode.visualBannerSub}
+            {copy.focusMode.pageTitle}
           </span>
         </div>
+
+        <span
+          style={{
+            padding: `${Math.round(5 * scale)}px ${Math.round(12 * scale)}px`,
+            borderRadius: 999,
+            backgroundColor: focusToggle > 0.5 ? 'rgba(212, 175, 55, 0.16)' : 'rgba(255,255,255,0.06)',
+            border: `1px solid ${focusToggle > 0.5 ? TOKENS.dark.cardBorder : TOKENS.dark.cardBorderMuted}`,
+            fontFamily: TOKENS.fonts.sans,
+            fontSize: Math.round(14 * scale),
+            fontWeight: 600,
+            color: focusToggle > 0.5 ? TOKENS.dark.goldLight : TOKENS.dark.textMuted,
+          }}
+        >
+          {copy.focusMode.silentPill}
+        </span>
       </div>
 
-      {/* Settings title (adds gentle spacing so banner sits cleanly above the Focus Mode card) */}
-      <div
-        style={{
-          padding: `${Math.round(22 * scale)}px ${Math.round(24 * scale)}px ${Math.round(24 * scale)}px`,
-          fontFamily: TOKENS.fonts.sans,
-          fontSize: Math.round(30 * scale),
-          fontWeight: 700,
-          color: TOKENS.dark.textPrimary,
-          opacity: interpolate(bannerSlide, [0, 0.5], [1, 0.15], { extrapolateRight: 'clamp' }),
-        }}
-      >
-        {copy.focusMode.pageTitle}
-      </div>
-
-      {/* Reconstructed Focus Mode card matching 08_settings.png */}
+      {/* Main stacked body */}
       <div
         style={{
           padding: `0 ${Math.round(20 * scale)}px`,
           display: 'flex',
           flexDirection: 'column',
-          gap: Math.round(18 * scale),
+          gap: Math.round(16 * scale),
         }}
       >
+        {/* Dedicated expanding notification slot so banner slides in cleanly without ghosting over header */}
+        <div
+          style={{
+            overflow: 'hidden',
+            maxHeight: Math.round(96 * scale * bannerSlide),
+            opacity: bannerSlide,
+            transform: `translate3d(0, ${interpolate(bannerSlide, [0, 1], [-22, 0]).toFixed(2)}px, 0)`,
+          }}
+        >
+          <div
+            style={{
+              borderRadius: Math.round(16 * scale),
+              padding: `${Math.round(13 * scale)}px ${Math.round(16 * scale)}px`,
+              backgroundColor: 'rgba(18, 22, 31, 0.96)',
+              border: `1.5px solid ${TOKENS.dark.goldMid}`,
+              boxShadow: '0 10px 26px rgba(0,0,0,0.55)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: Math.round(12 * scale),
+            }}
+          >
+            <div
+              style={{
+                width: Math.round(38 * scale),
+                height: Math.round(38 * scale),
+                borderRadius: '50%',
+                backgroundColor: 'rgba(212, 175, 55, 0.16)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <svg width={Math.round(19 * scale)} height={Math.round(19 * scale)} viewBox="0 0 24 24" fill="none">
+                <path
+                  d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"
+                  stroke={TOKENS.dark.goldLight}
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
+                <path d="M3 3L21 21" stroke={TOKENS.dark.goldMid} strokeWidth="2.2" strokeLinecap="round" />
+              </svg>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: Math.round(2 * scale) }}>
+              <span
+                style={{
+                  fontFamily: TOKENS.fonts.sans,
+                  fontSize: Math.round(17 * scale),
+                  fontWeight: 700,
+                  color: TOKENS.dark.textPrimary,
+                }}
+              >
+                {copy.focusMode.visualBannerTitle}
+              </span>
+              <span
+                style={{
+                  fontFamily: TOKENS.fonts.sans,
+                  fontSize: Math.round(14 * scale),
+                  color: TOKENS.dark.goldLight,
+                }}
+              >
+                {copy.focusMode.visualBannerSub}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Focus Mode settings card */}
         <div
           style={{
             borderRadius: Math.round(20 * scale),
@@ -127,11 +181,10 @@ export const FocusModeScene: React.FC<{ copy: PromoCopy }> = ({ copy }) => {
             border: `1.5px solid ${focusToggle > 0.5 ? TOKENS.dark.cardBorder : TOKENS.dark.cardBorderMuted}`,
             display: 'flex',
             flexDirection: 'column',
-            gap: Math.round(18 * scale),
+            gap: Math.round(16 * scale),
           }}
         >
-          {/* Main description + switch */}
-          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: Math.round(14 * scale) }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: Math.round(10 * scale) }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: Math.round(8 * scale), flex: 1 }}>
               <div
                 style={{
@@ -146,21 +199,21 @@ export const FocusModeScene: React.FC<{ copy: PromoCopy }> = ({ copy }) => {
               <div
                 style={{
                   fontFamily: TOKENS.fonts.sans,
-                  fontSize: Math.round(16 * scale),
-                  lineHeight: 1.48,
+                  fontSize: Math.round(14.2 * scale),
+                  lineHeight: 1.5,
                   color: TOKENS.dark.textSecondary,
                 }}
               >
                 {copy.focusMode.cardDesc}
               </div>
             </div>
-            <GoldToggle progress={focusToggle} theme="night" scale={scale} />
+            <GoldToggle progress={focusToggle} theme="night" scale={scale * 0.94} />
           </div>
 
           <div
             style={{
               fontFamily: TOKENS.fonts.sans,
-              fontSize: Math.round(16 * scale),
+              fontSize: Math.round(15.5 * scale),
               fontWeight: 600,
               color: TOKENS.dark.goldLight,
               opacity: focusToggle,
@@ -171,12 +224,11 @@ export const FocusModeScene: React.FC<{ copy: PromoCopy }> = ({ copy }) => {
 
           <div style={{ height: 1, backgroundColor: 'rgba(255,255,255,0.08)' }} />
 
-          {/* Auto schedule row */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: Math.round(12 * scale) }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: Math.round(11 * scale) }}>
             <span
               style={{
                 fontFamily: TOKENS.fonts.sans,
-                fontSize: Math.round(17 * scale),
+                fontSize: Math.round(16 * scale),
                 fontWeight: 600,
                 color: TOKENS.dark.textSecondary,
               }}
@@ -187,7 +239,7 @@ export const FocusModeScene: React.FC<{ copy: PromoCopy }> = ({ copy }) => {
             <div
               style={{
                 borderRadius: Math.round(14 * scale),
-                padding: `${Math.round(16 * scale)}px ${Math.round(18 * scale)}px`,
+                padding: `${Math.round(15 * scale)}px ${Math.round(18 * scale)}px`,
                 backgroundColor: 'rgba(12, 15, 22, 0.72)',
                 border: `1px solid ${TOKENS.dark.cardBorder}`,
                 display: 'flex',
@@ -222,7 +274,7 @@ export const FocusModeScene: React.FC<{ copy: PromoCopy }> = ({ copy }) => {
           </div>
         </div>
 
-        {/* Visual timeline proving alarms inside 08:00-16:00 become silent */}
+        {/* Visual timeline bar */}
         <div
           style={{
             borderRadius: Math.round(18 * scale),
@@ -277,12 +329,11 @@ export const FocusModeScene: React.FC<{ copy: PromoCopy }> = ({ copy }) => {
               overflow: 'hidden',
             }}
           >
-            {/* Shaded 08:00 - 16:00 focus bar */}
             <div
               style={{
                 position: 'absolute',
                 left: '14%',
-                width: `${70 * focusToggle}%`,
+                width: `${(70 * focusToggle).toFixed(2)}%`,
                 top: 0,
                 bottom: 0,
                 borderRadius: 99,
@@ -292,61 +343,6 @@ export const FocusModeScene: React.FC<{ copy: PromoCopy }> = ({ copy }) => {
           </div>
         </div>
       </div>
-
-      <AppBottomNav activeTab="alarms" labels={copy.nav} theme="night" scale={scale} />
-    </PhoneFrame>
-  );
-
-  return (
-    <AbsoluteFill>
-      <Backdrop variant="dark" />
-
-      {layout.isLandscape ? (
-        <AbsoluteFill
-          style={{
-            padding: `${layout.padY}px ${layout.padX}px`,
-            display: 'flex',
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 96,
-          }}
-        >
-          {phone}
-          <div style={{ flex: 1, maxWidth: 820 }}>
-            <Headline
-              title={copy.focusMode.headline}
-              sub={copy.focusMode.sub}
-              align="left"
-              variant="dark"
-              titleSize={layout.headlineSize}
-              subSize={layout.subSize}
-            />
-          </div>
-        </AbsoluteFill>
-      ) : (
-        <AbsoluteFill
-          style={{
-            padding: `${layout.padY}px ${layout.padX}px 88px`,
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-          }}
-        >
-          <Headline
-            title={copy.focusMode.headline}
-            sub={copy.focusMode.sub}
-            align="center"
-            variant="dark"
-            titleSize={layout.headlineSize}
-            subSize={layout.subSize}
-          />
-          {phone}
-        </AbsoluteFill>
-      )}
-
-      <GoldSweep variant="dark" />
-    </AbsoluteFill>
+    </HeroPhoneTemplate>
   );
 };

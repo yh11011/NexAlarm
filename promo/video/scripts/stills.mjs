@@ -21,18 +21,19 @@ console.log('Ensuring headless browser...');
 await ensureBrowser();
 const browser = await openBrowser('chrome');
 
+// Time-based keyframes covering every v3 FX highlight: paper airplane, water ripple, midnight beam, 3D flip
 const keyframes = [
-  { name: '01_hook', frame: 36 },
-  { name: '02_sets_intro', frame: 130 },
-  { name: '03a_auto_fri', frame: 245 },
-  { name: '03b_auto_sat', frame: 300 },
-  { name: '04a_ai_typing_start', frame: 435 },
-  { name: '04b_ai_typing_mid', frame: 465 },
-  { name: '04c_ai_typing_end', frame: 508 },
-  { name: '04d_ai_gallery_result', frame: 582 },
-  { name: '05_focus_mode', frame: 700 },
-  { name: '06_ink_themes', frame: 795 },
-  { name: '07_end_card', frame: 915 },
+  { name: '01_hook_scroll', sec: 1.0 },
+  { name: '02a_macro_toggle_burst', sec: 3.45 },
+  { name: '02b_real_detail', sec: 5.5 },
+  { name: '03_midnight_beam_fx', sec: 8.62 },
+  { name: '04a_ai_send_tap', sec: 15.92 },
+  { name: '04b_ai_plane_flight', sec: 17.05 },
+  { name: '04c_ai_plane_ripple', sec: 17.72 },
+  { name: '04d_ai_gallery_bloom', sec: 19.2 },
+  { name: '05a_focus_macro', sec: 21.1 },
+  { name: '06_ink_themes', sec: 26.5 },
+  { name: '07_end_card_burst', sec: 28.45 },
 ];
 
 try {
@@ -44,16 +45,17 @@ try {
     });
 
     for (const kf of keyframes) {
+      const frame = Math.min(composition.durationInFrames - 1, Math.round(kf.sec * composition.fps));
       const output = path.join(outDir, `${compId}_${kf.name}.png`);
       await renderStill({
         composition,
         serveUrl: bundleDir,
         output,
-        frame: kf.frame,
+        frame,
         imageFormat: 'png',
         puppeteerInstance: browser,
       });
-      console.log(`Rendered ${path.basename(output)} (frame ${kf.frame})`);
+      console.log(`Rendered ${path.basename(output)} (t=${kf.sec}s, frame ${frame})`);
     }
   }
 } finally {

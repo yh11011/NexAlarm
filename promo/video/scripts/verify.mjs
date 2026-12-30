@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..');
 
-// 1. Parse and verify timeline.ts beat alignment (120 BPM => 0.5s beat)
+// 1. Parse and verify timeline.ts beat alignment (60 FPS, 120 BPM => 0.5s beat = 30 frames)
 const timelineSrc = fs.readFileSync(path.join(root, 'src/timeline.ts'), 'utf8');
 const fpsMatch = timelineSrc.match(/export const FPS = (\d+);/);
 const bpmMatch = timelineSrc.match(/export const BPM = (\d+);/);
@@ -14,8 +14,8 @@ const fps = Number(fpsMatch?.[1] ?? 0);
 const bpm = Number(bpmMatch?.[1] ?? 0);
 const totalSec = Number(totalMatch?.[1] ?? 0);
 
-if (fps !== 30 || bpm !== 120) {
-  console.error(`Expected FPS=30 and BPM=120, got FPS=${fps}, BPM=${bpm}`);
+if (fps !== 60 || bpm !== 120) {
+  console.error(`Expected FPS=60 and BPM=120, got FPS=${fps}, BPM=${bpm}`);
   process.exit(1);
 }
 
@@ -44,7 +44,20 @@ if (cursor !== totalSec) {
 }
 console.log(`Timeline OK: ${slots.length} scenes, ${totalSec}s total (${totalSec * fps} frames @ ${fps}fps, ${bpm} BPM)`);
 
-// 2. Verify AI prompt length (<= 35 chars for zh-TW)
+// 2. Verify storyboard.ts covers every scene ID in timeline.ts
+const storyboardPath = path.join(root, 'src/director/storyboard.ts');
+if (fs.existsSync(storyboardPath)) {
+  const storyboardSrc = fs.readFileSync(storyboardPath, 'utf8');
+  for (const s of slots) {
+    if (!storyboardSrc.includes(`${s.id}:`)) {
+      console.error(`storyboard.ts is missing entry for scene "${s.id}"`);
+      process.exit(1);
+    }
+  }
+  console.log(`Storyboard OK: all ${slots.length} scene definitions registered in src/director/storyboard.ts`);
+}
+
+// 3. Verify AI prompt length (<= 35 chars for zh-TW)
 const zhCopy = fs.readFileSync(path.join(root, 'src/copy/zh-TW.ts'), 'utf8');
 const promptMatch = zhCopy.match(/promptText:\s*'([^']+)'/);
 const promptText = promptMatch?.[1] ?? '';
@@ -55,7 +68,7 @@ if (charLen < 15 || charLen > 35) {
 }
 console.log(`AI prompt OK: ${charLen} chars ("${promptText}") -> ~${(charLen / 3).toFixed(1)} chars/s over 3.0s`);
 
-// 3. Verify WCAG 2.1 contrast ratios for key text/accent pairs
+// 4. Verify WCAG 2.1 contrast ratios for key text/accent pairs
 function relLum(hex) {
   const clean = hex.replace('#', '');
   const [r, g, b] = [0, 2, 4]
