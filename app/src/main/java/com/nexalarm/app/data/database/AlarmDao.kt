@@ -25,6 +25,9 @@ interface AlarmDao {
     @Query("SELECT * FROM alarms WHERE folderId = :folderId AND is_deleted = 0 ORDER BY hour, minute")
     suspend fun getActiveAlarmsByFolder(folderId: Long): List<AlarmEntity>
 
+    @Query("SELECT * FROM alarms WHERE is_deleted = 0 AND (folderId = :folderId OR (:folderClientId != '' AND folderClientId = :folderClientId))")
+    suspend fun getActiveAlarmsByFolderOrClientId(folderId: Long, folderClientId: String): List<AlarmEntity>
+
     @Query("UPDATE alarms SET folderId = NULL, folderClientId = NULL, updatedAt = :updatedAt WHERE folderId = :folderId AND is_deleted = 0")
     suspend fun detachFolder(folderId: Long, updatedAt: Long)
 

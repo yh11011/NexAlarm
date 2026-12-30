@@ -4,29 +4,33 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import com.nexalarm.app.data.database.NexAlarmDatabase
-import com.nexalarm.app.util.AlarmScheduler
+import com.nexalarm.app.data.ScheduleSyncPolicy
+import com.nexalarm.app.util.FolderScheduleController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
  * 開機自動啟動接收器
- * 當裝置重新啟動後，重新排程所有啟用的鬧鐘
+ * 當裝置重新啟動後，重新排程所有啟用的鬧鐘；
+ * 非重開機系統廣播（時間／時區變更、App 更新、API 31-32 精確鬧鐘權限變更）
+ * 保留進行中的未到期貪睡，避免誤清或覆寫帳本，並將常規鬧鐘升級／重排至最新系統狀態。
  */
 class BootReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action in SUPPORTED_BOOT_ACTIONS) {
-            Log.d("BootReceiver", "Device booted, rescheduling alarms")
+        val action = intent.action
+        if (action in SUPPORTED_BOOT_ACTIONS) {
+            val isDeviceReboot = ScheduleSyncPolicy.isDeviceRebootAction(action)
+            Log.d("BootReceiver", "Received $action (isDeviceReboot=$isDeviceReboot), rescheduling alarms")
 
             // 使用協程重新排程鬧鐘
             val pendingResult = goAsync()
 
             CoroutineScope(Dispatchers.IO).launch {
                 try {
-                    com.nexalarm.app.util.FolderScheduleController.syncAndSchedule(context)
-                    rescheduleAlarms(context)
+                    FolderScheduleController.syncAndSchedule(context)
+                    FolderScheduleController.rescheduleEnabledAlarms(context, isDeviceReboot = isDeviceReboot)
                     com.nexalarm.app.util.FocusModeScheduler.syncAndSchedule(context)
                     com.nexalarm.app.data.AiDeviceRepository.enqueue(context)
                     com.nexalarm.app.widget.WidgetRefreshCoordinator.refreshAllBlocking(context)
@@ -37,41 +41,13 @@ class BootReceiver : BroadcastReceiver() {
         }
     }
 
-    /**
-     * 重新排程所有啟用的鬧鐘
-     */
-    private suspend fun rescheduleAlarms(context: Context) {
-        val database = NexAlarmDatabase.getDatabase(context)
-        val alarmDao = database.alarmDao()
-        val folderDao = database.folderDao()
-        val scheduler = AlarmScheduler(context)
-
-        val foldersById = folderDao.getAllFoldersList().associateBy { it.id }
-        // 取得所有啟用的鬧鐘
-        val enabledAlarms = alarmDao.getEnabledAlarmsList()
-
-        Log.d("BootReceiver", "Found ${enabledAlarms.size} enabled alarms")
-
-        // 重新排程每一個鬧鐘（尊重群組總開關）
-        enabledAlarms.forEach { alarm ->
-            val folder = alarm.folderId?.let { foldersById[it] }
-            runCatching {
-                scheduler.schedule(
-                    alarm,
-                    folderEnabled = folder?.isEnabled ?: true,
-                    folderUpdatedAt = folder?.updatedAt ?: 0L
-                )
-            }
-            Log.d("BootReceiver", "Rescheduled alarm: ${alarm.id} - ${alarm.title} (folderEnabled=${folder?.isEnabled ?: true})")
-        }
-    }
-
     private companion object {
         val SUPPORTED_BOOT_ACTIONS = setOf(
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,
             Intent.ACTION_TIMEZONE_CHANGED,
             Intent.ACTION_TIME_CHANGED,
+            ScheduleSyncPolicy.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED,
             "android.intent.action.QUICKBOOT_POWERON"
         )
     }

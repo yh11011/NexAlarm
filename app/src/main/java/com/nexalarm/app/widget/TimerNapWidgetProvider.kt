@@ -11,12 +11,8 @@ import com.nexalarm.app.R
 
 class TimerNapWidgetProvider : AppWidgetProvider() {
 
-    override fun onEnabled(context: Context) {
-        WidgetRefreshCoordinator.refreshAll(context)
-    }
-
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        WidgetRefreshCoordinator.refreshAll(context)
+        WidgetRefreshCoordinator.refreshWidgets(context, WidgetKind.TIMER_NAP, appWidgetIds)
     }
 
     override fun onAppWidgetOptionsChanged(

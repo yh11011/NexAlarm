@@ -29,16 +29,12 @@ abstract class BaseClockWidgetProvider(
     private val definition: WidgetDefinition,
 ) : AppWidgetProvider() {
 
-    override fun onEnabled(context: Context) {
-        WidgetRefreshCoordinator.refreshAll(context)
-    }
-
     override fun onUpdate(
         context: Context,
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray,
     ) {
-        WidgetRefreshCoordinator.refreshAll(context)
+        WidgetRefreshCoordinator.refreshWidgets(context, definition.kind, appWidgetIds)
     }
 
     override fun onAppWidgetOptionsChanged(

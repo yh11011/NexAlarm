@@ -37,7 +37,7 @@ class FolderViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun triggerSync() {
         com.nexalarm.app.widget.WidgetRefreshCoordinator.refreshAll(getApplication())
-        if (settings.authToken != null) {
+        if (settings.hasAuthSession()) {
             AiDeviceRepository.enqueue(getApplication())
         }
     }
@@ -147,20 +147,6 @@ class FolderViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun updateFolder(folder: FolderEntity) {
-        if (folder.isSystem) return
-        viewModelScope.launch {
-            val now = System.currentTimeMillis()
-            val updated = folder.copy(updatedAt = now)
-            repository.update(updated)
-            val alarms = alarmDao.getActiveAlarmsByFolder(updated.id)
-            for (alarm in alarms) {
-                scheduler.schedule(alarm, folderEnabled = updated.isEnabled, folderUpdatedAt = now)
-            }
-            triggerSync()
-        }
-    }
-
     fun deleteFolder(folder: FolderEntity) {
         if (folder.isSystem) return
         viewModelScope.launch {
@@ -171,7 +157,7 @@ class FolderViewModel(application: Application) : AndroidViewModel(application) 
                 val detached = alarm.copy(folderId = null, folderClientId = null, updatedAt = now)
                 scheduler.schedule(detached, folderEnabled = true, folderUpdatedAt = 0L)
             }
-            if (settings.authToken == null) {
+            if (!settings.hasAuthSession()) {
                 repository.delete(folder)
             } else {
                 repository.update(folder.copy(isDeleted = true, updatedAt = now))
@@ -240,19 +226,8 @@ class FolderViewModel(application: Application) : AndroidViewModel(application) 
      * - 開啟群組：自動恢復底下原本 isEnabled = true 的鬧鐘排程。
      */
     fun toggleFolder(folderId: Long) {
-        viewModelScope.launch {
-            val folder = repository.getFolderById(folderId) ?: return@launch
-            val newEnabled = !folder.isEnabled
-            val now = System.currentTimeMillis()
-            repository.setEnabledWithAutoEval(folderId, newEnabled, now, autoLastEvaluatedAt = now)
-            val alarms = alarmDao.getActiveAlarmsByFolder(folderId)
-            for (alarm in alarms) {
-                scheduler.schedule(alarm, folderEnabled = newEnabled, folderUpdatedAt = now)
-            }
-            if (folder.autoScheduleEnabled) {
-                FolderScheduleController.scheduleNextTransition(getApplication(), now)
-            }
-            triggerSync()
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            FolderScheduleController.toggleFolderManually(getApplication(), folderId)
         }
     }
 

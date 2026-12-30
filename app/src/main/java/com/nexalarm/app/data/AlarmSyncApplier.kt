@@ -96,12 +96,10 @@ class AlarmSyncApplier(context: Context) {
                 saved
             }
         }
-        // Re-link any existing alarms referencing this folderClientId and re-apply master switch
-        val allActive = dao.getAllAlarmsList().filter { !it.isDeleted }
+        // Re-link any existing alarms referencing this folderId or folderClientId and re-apply master switch
+        val matchingAlarms = dao.getActiveAlarmsByFolderOrClientId(effectiveFolder.id, effectiveFolder.clientId)
         val results = linkedMapOf<String, AlarmScheduler.ScheduleResult>()
-        for (alarm in allActive) {
-            val matches = alarm.folderClientId == effectiveFolder.clientId || alarm.folderId == effectiveFolder.id
-            if (!matches) continue
+        for (alarm in matchingAlarms) {
             val linked = if (alarm.folderId != effectiveFolder.id || alarm.folderClientId != effectiveFolder.clientId) {
                 alarm.copy(folderId = effectiveFolder.id, folderClientId = effectiveFolder.clientId).also { dao.update(it) }
             } else alarm

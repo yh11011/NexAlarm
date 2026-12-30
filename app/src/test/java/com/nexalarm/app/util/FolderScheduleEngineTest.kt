@@ -227,4 +227,68 @@ class FolderScheduleEngineTest {
         )
         assertEquals(timeOf(2026, 12, 26, 0, 0), restoreOnDec26)
     }
+
+    @Test
+    fun manualToggleAdvancesAutoEvalPreventsSameDayRollbackAndRecomputesNextTransition() {
+        // Case 1: 週日加班（平日群組週日原關閉，手動開啟後當日不被反殺，且下次自動切換落到下週六 00:00）
+        val sundayMorning = timeOf(2026, 12, 13, 8, 0)
+        val weekdayFolderOffOnSunday = FolderEntity(
+            id = 20L,
+            name = "平日上班",
+            isEnabled = false,
+            autoScheduleEnabled = true,
+            autoActiveDays = FolderScheduleEngine.WEEKDAYS,
+            autoLastEvaluatedAt = timeOf(2026, 12, 12, 0, 0),
+        )
+        val sundayOvertime = FolderScheduleEngine.applyManualToggle(weekdayFolderOffOnSunday, sundayMorning)
+        assertTrue(sundayOvertime.isEnabled)
+        assertEquals(sundayMorning, sundayOvertime.updatedAt)
+        assertEquals(sundayMorning, sundayOvertime.autoLastEvaluatedAt)
+
+        // 同日稍後（週日 14:00）不得被自動排程反殺回關閉
+        val sundayAfternoonEval = FolderScheduleEngine.evaluateFolder(
+            sundayOvertime,
+            timeOf(2026, 12, 13, 14, 0),
+            taipei,
+        )
+        assertFalse(sundayAfternoonEval.shouldUpdate)
+        assertTrue(sundayAfternoonEval.targetEnabled)
+
+        // 週一 00:00 原本就該開（無狀態切換），因此下次切換重算為下週六 2026-12-19 00:00
+        val nextAfterSundayOvertime = FolderScheduleEngine.nextTransitionAfter(
+            listOf(sundayOvertime),
+            sundayMorning,
+            taipei,
+        )
+        assertEquals(timeOf(2026, 12, 19, 0, 0), nextAfterSundayOvertime)
+
+        // Case 2: 週一請假（平日群組週一原開啟，手動關閉後當日不被反殺，且立刻重算為週二 00:00 復原開啟）
+        val mondayMorning = timeOf(2026, 12, 7, 7, 30)
+        val weekdayFolderOnMonday = FolderEntity(
+            id = 21L,
+            name = "平日上班",
+            isEnabled = true,
+            autoScheduleEnabled = true,
+            autoActiveDays = FolderScheduleEngine.WEEKDAYS,
+            autoLastEvaluatedAt = timeOf(2026, 12, 7, 0, 0),
+        )
+        val mondayLeave = FolderScheduleEngine.applyManualToggle(weekdayFolderOnMonday, mondayMorning)
+        assertFalse(mondayLeave.isEnabled)
+        assertEquals(mondayMorning, mondayLeave.autoLastEvaluatedAt)
+
+        val mondayNoonEval = FolderScheduleEngine.evaluateFolder(
+            mondayLeave,
+            timeOf(2026, 12, 7, 12, 0),
+            taipei,
+        )
+        assertFalse(mondayNoonEval.shouldUpdate)
+        assertFalse(mondayNoonEval.targetEnabled)
+
+        val nextRestoreTuesday = FolderScheduleEngine.nextTransitionAfter(
+            listOf(mondayLeave),
+            mondayMorning,
+            taipei,
+        )
+        assertEquals(timeOf(2026, 12, 8, 0, 0), nextRestoreTuesday)
+    }
 }

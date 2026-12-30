@@ -100,6 +100,7 @@ fun NexAlarmMainContent(
     onFirstAlarmCreated: () -> Unit = {},
     onAlarmActivated: () -> Unit = {},
     requestedTab: String? = null,
+    openAddAlarmRequestId: Int = 0,
 ) {
     val navController = rememberNavController()
     val alarmViewModel: AlarmViewModel = viewModel()
@@ -159,6 +160,16 @@ fun NexAlarmMainContent(
     }
 
     var consumedRequestedTab by remember { mutableStateOf<String?>(null) }
+    var consumedAddAlarmRequestId by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(openAddAlarmRequestId) {
+        if (openAddAlarmRequestId > 0 && openAddAlarmRequestId != consumedAddAlarmRequestId) {
+            consumedAddAlarmRequestId = openAddAlarmRequestId
+            navController.navigate("alarm_edit/-1") {
+                launchSingleTop = true
+            }
+        }
+    }
 
     LaunchedEffect(requestedTab) {
         if (requestedTab == null || requestedTab == consumedRequestedTab) return@LaunchedEffect
@@ -228,16 +239,16 @@ fun NexAlarmMainContent(
         else -> NexBackgroundSlot.MAIN_LIST
     }
 
-    val scrollProgress by remember(pagerState, activeTabs) {
-        derivedStateOf {
-            val maxPage = (activeTabs.size - 1).coerceAtLeast(1)
-            ((pagerState.currentPage + pagerState.currentPageOffsetFraction) / maxPage.toFloat())
+    val scrollProgressProvider: () -> Float = remember(pagerState, activeTabs.size) {
+        val maxPage = (activeTabs.size - 1).coerceAtLeast(1).toFloat()
+        ({
+            ((pagerState.currentPage + pagerState.currentPageOffsetFraction) / maxPage)
                 .coerceIn(0f, 1f)
-        }
+        })
     }
 
     CompositionLocalProvider(LocalMenuAction provides openMenu) {
-        NexBackground(slot = backgroundSlot, scrollProgress = scrollProgress) {
+        NexBackground(slot = backgroundSlot, scrollProgressProvider = scrollProgressProvider) {
             ModalNavigationDrawer(
                 drawerState = drawerState,
                 drawerContent = {

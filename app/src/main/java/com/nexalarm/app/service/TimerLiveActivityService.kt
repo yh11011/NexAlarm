@@ -37,10 +37,194 @@ class TimerLiveActivityService : Service() {
         const val ACTION_ADD_MINUTE = "com.nexalarm.app.timer.ADD_MINUTE"
         const val ACTION_RESET = "com.nexalarm.app.timer.RESET"
         const val ACTION_NOTIFICATION_DISMISSED = "com.nexalarm.app.timer.NOTIFICATION_DISMISSED"
+        const val EXTRA_STARTED_AS_FOREGROUND = "com.nexalarm.app.timer.STARTED_AS_FOREGROUND"
         private const val NOTIFICATION_ID = 2101
 
+        fun createForegroundIntent(context: Context, action: String): Intent =
+            Intent(context, TimerLiveActivityService::class.java)
+                .setAction(action)
+                .putExtra(EXTRA_STARTED_AS_FOREGROUND, true)
+
         fun sync(context: Context) {
-            context.startForegroundService(Intent(context, TimerLiveActivityService::class.java).setAction(ACTION_SYNC))
+            dispatchAction(context, ACTION_SYNC)
+        }
+
+        fun dispatchAction(context: Context, serviceAction: String) {
+            val appContext = context.applicationContext
+            val prefs = appContext.getSharedPreferences("timer_state", Context.MODE_PRIVATE)
+            val total = prefs.getInt("totalSec", 300).coerceAtLeast(1)
+            val savedRemaining = prefs.getInt("remainingSec", total)
+            val isRunning = prefs.getBoolean("isRunning", false)
+            val isFinished = prefs.getBoolean("isFinished", false)
+            val startedAt = prefs.getLong("startedAt", 0L)
+            val remaining = if (isRunning && startedAt > 0L) {
+                TimeActivityMath.remainingSeconds(savedRemaining, startedAt, System.currentTimeMillis())
+            } else {
+                savedRemaining
+            }
+
+            when (
+                LiveActivityForegroundPolicy.decideTimerLaunch(
+                    action = serviceAction,
+                    remainingSeconds = remaining,
+                    isRunning = isRunning,
+                    isFinished = isFinished,
+                )
+            ) {
+                LiveActivityForegroundPolicy.LaunchMode.START_FOREGROUND_SERVICE -> {
+                    appContext.startForegroundService(createForegroundIntent(appContext, serviceAction))
+                }
+                LiveActivityForegroundPolicy.LaunchMode.FINISH_WITHOUT_FGS -> {
+                    finishWithoutForeground(appContext)
+                }
+                LiveActivityForegroundPolicy.LaunchMode.STOP_WITHOUT_FGS -> {
+                    if (serviceAction == ACTION_RESET) {
+                        prefs.edit()
+                            .putBoolean("isRunning", false)
+                            .putBoolean("isFinished", false)
+                            .putInt("remainingSec", total)
+                            .putLong("startedAt", 0L)
+                            .apply()
+                        stopWithoutForeground(appContext, removeNotification = true)
+                        broadcastTimerState(appContext)
+                    } else {
+                        if (isRunning) {
+                            prefs.edit()
+                                .putBoolean("isRunning", false)
+                                .putLong("startedAt", 0L)
+                                .apply()
+                        }
+                        stopWithoutForeground(appContext, removeNotification = !isFinished)
+                    }
+                }
+            }
+        }
+
+        private fun finishWithoutForeground(context: Context) {
+            val appContext = context.applicationContext
+            NotificationHelper.createNotificationChannels(appContext)
+            val prefs = appContext.getSharedPreferences("timer_state", Context.MODE_PRIVATE)
+            val total = prefs.getInt("totalSec", 300).coerceAtLeast(1)
+            prefs.edit()
+                .putBoolean("isRunning", false)
+                .putBoolean("isFinished", true)
+                .putInt("remainingSec", 0)
+                .putLong("startedAt", 0L)
+                .apply()
+            appContext.stopService(Intent(appContext, TimerLiveActivityService::class.java))
+            if (canPostNotification(appContext)) {
+                val notif = buildNotification(
+                    context = appContext,
+                    remaining = 0,
+                    total = total,
+                    running = false,
+                    progress = null,
+                    chipText = null,
+                )
+                try {
+                    NotificationManagerCompat.from(appContext).notify(NOTIFICATION_ID, notif)
+                } catch (_: SecurityException) {
+                    // Permission may be revoked concurrently on Android 13+
+                }
+            }
+            broadcastTimerState(appContext)
+        }
+
+        private fun stopWithoutForeground(context: Context, removeNotification: Boolean) {
+            val appContext = context.applicationContext
+            if (removeNotification) {
+                NotificationManagerCompat.from(appContext).cancel(NOTIFICATION_ID)
+            }
+            appContext.stopService(Intent(appContext, TimerLiveActivityService::class.java))
+        }
+
+        private fun canPostNotification(context: Context): Boolean =
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                ) == PackageManager.PERMISSION_GRANTED
+
+        private fun broadcastTimerState(context: Context) {
+            context.sendBroadcast(
+                Intent(TimeActivityContract.ACTION_STATE_CHANGED)
+                    .setPackage(context.packageName)
+                    .putExtra(TimeActivityContract.EXTRA_KIND, TimeActivityContract.KIND_TIMER),
+            )
+            com.nexalarm.app.widget.WidgetRefreshCoordinator.refreshAll(context.applicationContext)
+        }
+
+        private fun buildNotification(
+            context: Context,
+            remaining: Int,
+            total: Int,
+            running: Boolean,
+            progress: Int?,
+            chipText: String?,
+        ): Notification {
+            val open = PendingIntent.getActivity(
+                context,
+                2100,
+                Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_TAB, TimeActivityContract.KIND_TIMER),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val toggle = PendingIntent.getService(
+                context,
+                2101,
+                Intent(context, TimerLiveActivityService::class.java).setAction(ACTION_TOGGLE),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val add = PendingIntent.getService(
+                context,
+                2102,
+                Intent(context, TimerLiveActivityService::class.java).setAction(ACTION_ADD_MINUTE),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val reset = PendingIntent.getService(
+                context,
+                2103,
+                Intent(context, TimerLiveActivityService::class.java).setAction(ACTION_RESET),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val dismissed = PendingIntent.getService(
+                context,
+                2104,
+                Intent(context, TimerLiveActivityService::class.java).setAction(ACTION_NOTIFICATION_DISMISSED),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val builder = NotificationCompat.Builder(context, NotificationHelper.CHANNEL_ID_TIMER)
+                .setSmallIcon(R.drawable.ic_alarm)
+                .setContentTitle(if (remaining == 0) "計時完成" else "計時器")
+                .setContentText(if (running) "剩餘時間" else if (remaining == 0) "時間到" else "已暫停")
+                .setContentIntent(open)
+                .setOngoing(remaining > 0)
+                .setOnlyAlertOnce(true)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
+                .setWhen(if (running) System.currentTimeMillis() + remaining * 1000L else System.currentTimeMillis())
+                .setUsesChronometer(running)
+                .setChronometerCountDown(running)
+                .setShowWhen(running)
+                .apply {
+                    if (remaining > 0) {
+                        setDeleteIntent(dismissed)
+                        addAction(0, if (running) "暫停" else "繼續", toggle)
+                        addAction(0, "+1 分鐘", add)
+                        addAction(0, "停止", reset)
+                    }
+                }
+
+            LiveUpdateNotificationBridge.applyLiveUpdateSafely(
+                builder = builder,
+                request = LiveUpdateNotificationBridge.LiveUpdateRequest(
+                    kind = LiveUpdateNotificationBridge.Kind.TIMER,
+                    isOngoing = remaining > 0,
+                    requestPromoted = remaining > 0,
+                    shortCriticalText = chipText,
+                    progressPercent = if (remaining > 0) progress ?: LiveUpdateSpec.computeTimerProgress(total, remaining) else null,
+                ),
+            )
+            return builder.build()
         }
     }
 
@@ -56,6 +240,7 @@ class TimerLiveActivityService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val startedAsForeground = intent?.getBooleanExtra(EXTRA_STARTED_AS_FOREGROUND, false) ?: false
         when (intent?.action) {
             ACTION_TOGGLE -> {
                 notificationDismissedByUser = false
@@ -70,11 +255,27 @@ class TimerLiveActivityService : Service() {
                 addMinute()
             }
             ACTION_RESET -> {
-                resetAndStop()
+                val handling = LiveActivityForegroundPolicy.decideTimerServiceHandling(
+                    action = ACTION_RESET,
+                    remainingSeconds = 0,
+                    isRunning = false,
+                    isFinished = false,
+                    notificationDismissedByUser = notificationDismissedByUser,
+                    startedAsForeground = startedAsForeground,
+                ) as LiveActivityForegroundPolicy.TimerServiceHandling.ResetAndStop
+                resetAndStop(handling.foregroundContract)
                 return START_NOT_STICKY
             }
             ACTION_NOTIFICATION_DISMISSED -> {
-                handleNotificationDismissed()
+                val handling = LiveActivityForegroundPolicy.decideTimerServiceHandling(
+                    action = ACTION_NOTIFICATION_DISMISSED,
+                    remainingSeconds = currentRemaining(),
+                    isRunning = prefs.getBoolean("isRunning", false),
+                    isFinished = prefs.getBoolean("isFinished", false),
+                    notificationDismissedByUser = notificationDismissedByUser,
+                    startedAsForeground = startedAsForeground,
+                ) as LiveActivityForegroundPolicy.TimerServiceHandling.DismissNotificationOnly
+                handleNotificationDismissed(handling.mustFulfillForegroundContractFirst)
                 return START_STICKY
             }
             ACTION_SYNC -> {
@@ -93,7 +294,7 @@ class TimerLiveActivityService : Service() {
                 }
             }
         }
-        refresh()
+        refresh(startedAsForeground = startedAsForeground)
         return START_STICKY
     }
 
@@ -125,68 +326,117 @@ class TimerLiveActivityService : Service() {
         prefs.edit()
             .putInt("totalSec", prefs.getInt("totalSec", 0) + 60)
             .putInt("remainingSec", remaining)
+            .putBoolean("isFinished", false)
             .putLong("startedAt", if (running) System.currentTimeMillis() else 0L)
             .apply()
         broadcastState()
     }
 
-    private fun handleNotificationDismissed() {
+    private fun startForegroundWithNotification(notif: Notification) {
+        ServiceCompat.startForeground(
+            this,
+            NOTIFICATION_ID,
+            notif,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            } else {
+                0
+            },
+        )
+    }
+
+    private fun handleNotificationDismissed(mustFulfillForegroundContractFirst: Boolean) {
+        if (mustFulfillForegroundContractFirst) {
+            val remaining = currentRemaining()
+            val total = currentTotalSeconds().coerceAtLeast(remaining)
+            val running = prefs.getBoolean("isRunning", false) && remaining > 0
+            startForegroundWithNotification(
+                notification(
+                    remaining = remaining,
+                    total = total,
+                    running = running,
+                    progress = null,
+                    chipText = null,
+                )
+            )
+        }
         notificationDismissedByUser = true
         progressTickerJob?.cancel()
         progressTickerJob = null
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
     }
 
-    private fun refresh() {
+    private fun refresh(startedAsForeground: Boolean = false) {
         finishJob?.cancel()
         progressTickerJob?.cancel()
         val remaining = currentRemaining()
         val total = currentTotalSeconds().coerceAtLeast(remaining)
-        val running = prefs.getBoolean("isRunning", false) && remaining > 0
+        val isFinished = prefs.getBoolean("isFinished", false)
+        val running = prefs.getBoolean("isRunning", false) && remaining > 0 && !isFinished
         lastObservedStartedAt = prefs.getLong("startedAt", 0L)
 
-        if (!running && remaining <= 0) {
-            finish()
-            return
-        }
-
-        if (!notificationDismissedByUser) {
-            val showChipWhenRunning = LiveUpdateNotificationBridge.requiresExplicitRunningChipText()
-            val progress = LiveUpdateSpec.computeTimerProgress(total, remaining)
-            val chipText = LiveUpdateSpec.resolveTimerChipText(
+        when (
+            val handling = LiveActivityForegroundPolicy.decideTimerServiceHandling(
+                action = null,
                 remainingSeconds = remaining,
-                running = running,
-                showChipWhenRunning = showChipWhenRunning,
+                isRunning = running,
+                isFinished = isFinished,
+                notificationDismissedByUser = notificationDismissedByUser,
+                startedAsForeground = startedAsForeground,
             )
-            val notif = notification(remaining = remaining, total = total, running = running, progress = progress, chipText = chipText)
-            lastPostedProgress = progress
-            lastPostedChipText = chipText
-            ServiceCompat.startForeground(
-                this,
-                NOTIFICATION_ID,
-                notif,
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-                } else 0,
-            )
-            LiveUpdateNotificationBridge.scheduleDiagnostics(
-                scope = scope,
-                context = this,
-                kind = LiveUpdateNotificationBridge.Kind.TIMER,
-                notificationId = NOTIFICATION_ID,
-                notification = notif,
-                channelId = NotificationHelper.CHANNEL_ID_TIMER,
-                shortCriticalText = chipText,
-            )
-        }
-
-        if (running) {
-            finishJob = scope.launch {
-                delay(remaining * 1000L + 250L)
-                finish()
+        ) {
+            is LiveActivityForegroundPolicy.TimerServiceHandling.FinishAndStop -> {
+                finish(handling.foregroundContract)
+                return
             }
-            if (!notificationDismissedByUser) {
-                startProgressTicker(total)
+            is LiveActivityForegroundPolicy.TimerServiceHandling.ResetAndStop -> {
+                resetAndStop(handling.foregroundContract)
+                return
+            }
+            is LiveActivityForegroundPolicy.TimerServiceHandling.DismissNotificationOnly -> {
+                handleNotificationDismissed(handling.mustFulfillForegroundContractFirst)
+                return
+            }
+            is LiveActivityForegroundPolicy.TimerServiceHandling.RunForeground -> {
+                if (handling.postForegroundNotification) {
+                    notificationDismissedByUser = false
+                    val showChipWhenRunning = LiveUpdateNotificationBridge.requiresExplicitRunningChipText()
+                    val progress = LiveUpdateSpec.computeTimerProgress(total, remaining)
+                    val chipText = LiveUpdateSpec.resolveTimerChipText(
+                        remainingSeconds = remaining,
+                        running = running,
+                        showChipWhenRunning = showChipWhenRunning,
+                    )
+                    val notif = notification(
+                        remaining = remaining,
+                        total = total,
+                        running = running,
+                        progress = progress,
+                        chipText = chipText,
+                    )
+                    lastPostedProgress = progress
+                    lastPostedChipText = chipText
+                    startForegroundWithNotification(notif)
+                    LiveUpdateNotificationBridge.scheduleDiagnostics(
+                        scope = scope,
+                        context = this,
+                        kind = LiveUpdateNotificationBridge.Kind.TIMER,
+                        notificationId = NOTIFICATION_ID,
+                        notification = notif,
+                        channelId = NotificationHelper.CHANNEL_ID_TIMER,
+                        shortCriticalText = chipText,
+                    )
+                }
+
+                if (handling.scheduleCompletionAndTicker) {
+                    finishJob = scope.launch {
+                        delay(remaining * 1000L + 250L)
+                        finish(LiveActivityForegroundPolicy.ForegroundExitAction.NONE)
+                    }
+                    if (!notificationDismissedByUser) {
+                        startProgressTicker(total)
+                    }
+                }
             }
         }
     }
@@ -250,7 +500,10 @@ class TimerLiveActivityService : Service() {
         }
     }
 
-    private fun finish() {
+    private fun finish(
+        foregroundContract: LiveActivityForegroundPolicy.ForegroundExitAction =
+            LiveActivityForegroundPolicy.ForegroundExitAction.NONE,
+    ) {
         finishJob?.cancel()
         progressTickerJob?.cancel()
         lastPostedProgress = null
@@ -262,21 +515,32 @@ class TimerLiveActivityService : Service() {
             .putInt("remainingSec", 0)
             .putLong("startedAt", 0L)
             .apply()
-        if (
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.POST_NOTIFICATIONS,
-            ) == PackageManager.PERMISSION_GRANTED
-        ) {
-            val notif = notification(
-                remaining = 0,
-                total = currentTotalSeconds(),
-                running = false,
-                progress = null,
-                chipText = null,
-            )
-            NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, notif)
+        val notif = notification(
+            remaining = 0,
+            total = currentTotalSeconds(),
+            running = false,
+            progress = null,
+            chipText = null,
+        )
+        if (foregroundContract == LiveActivityForegroundPolicy.ForegroundExitAction.START_FOREGROUND_THEN_DETACH) {
+            startForegroundWithNotification(notif)
+            if (canPostNotification(this)) {
+                LiveUpdateNotificationBridge.scheduleDiagnostics(
+                    scope = scope,
+                    context = this,
+                    kind = LiveUpdateNotificationBridge.Kind.TIMER,
+                    notificationId = NOTIFICATION_ID,
+                    notification = notif,
+                    channelId = NotificationHelper.CHANNEL_ID_TIMER,
+                    shortCriticalText = null,
+                )
+            }
+        } else if (canPostNotification(this)) {
+            try {
+                NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, notif)
+            } catch (_: SecurityException) {
+                // Permission may be revoked concurrently on Android 13+
+            }
             LiveUpdateNotificationBridge.scheduleDiagnostics(
                 scope = scope,
                 context = this,
@@ -288,11 +552,14 @@ class TimerLiveActivityService : Service() {
             )
         }
         broadcastState()
-        stopForeground(STOP_FOREGROUND_DETACH)
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
         stopSelf()
     }
 
-    private fun resetAndStop() {
+    private fun resetAndStop(
+        foregroundContract: LiveActivityForegroundPolicy.ForegroundExitAction =
+            LiveActivityForegroundPolicy.ForegroundExitAction.NONE,
+    ) {
         finishJob?.cancel()
         progressTickerJob?.cancel()
         lastPostedProgress = null
@@ -306,8 +573,19 @@ class TimerLiveActivityService : Service() {
             .putInt("remainingSec", total)
             .putLong("startedAt", 0L)
             .apply()
+        if (foregroundContract == LiveActivityForegroundPolicy.ForegroundExitAction.START_FOREGROUND_THEN_REMOVE) {
+            startForegroundWithNotification(
+                notification(
+                    remaining = 0,
+                    total = total.coerceAtLeast(1),
+                    running = false,
+                    progress = null,
+                    chipText = null,
+                )
+            )
+        }
         broadcastState()
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
@@ -317,79 +595,17 @@ class TimerLiveActivityService : Service() {
         running: Boolean,
         progress: Int?,
         chipText: String?,
-    ): Notification {
-        val open = PendingIntent.getActivity(
-            this,
-            2100,
-            Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_TAB, TimeActivityContract.KIND_TIMER),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val toggle = PendingIntent.getService(
-            this,
-            2101,
-            Intent(this, TimerLiveActivityService::class.java).setAction(ACTION_TOGGLE),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val add = PendingIntent.getService(
-            this,
-            2102,
-            Intent(this, TimerLiveActivityService::class.java).setAction(ACTION_ADD_MINUTE),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val reset = PendingIntent.getService(
-            this,
-            2103,
-            Intent(this, TimerLiveActivityService::class.java).setAction(ACTION_RESET),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val dismissed = PendingIntent.getService(
-            this,
-            2104,
-            Intent(this, TimerLiveActivityService::class.java).setAction(ACTION_NOTIFICATION_DISMISSED),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val builder = NotificationCompat.Builder(this, NotificationHelper.CHANNEL_ID_TIMER)
-            .setSmallIcon(R.drawable.ic_alarm)
-            .setContentTitle(if (remaining == 0) "計時完成" else "計時器")
-            .setContentText(if (running) "剩餘時間" else if (remaining == 0) "時間到" else "已暫停")
-            .setContentIntent(open)
-            .setOngoing(remaining > 0)
-            .setOnlyAlertOnce(true)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
-            .setWhen(if (running) System.currentTimeMillis() + remaining * 1000L else System.currentTimeMillis())
-            .setUsesChronometer(running)
-            .setChronometerCountDown(running)
-            .setShowWhen(running)
-            .apply {
-                if (remaining > 0) {
-                    setDeleteIntent(dismissed)
-                    addAction(0, if (running) "暫停" else "繼續", toggle)
-                    addAction(0, "+1 分鐘", add)
-                    addAction(0, "停止", reset)
-                }
-            }
-
-        LiveUpdateNotificationBridge.applyLiveUpdateSafely(
-            builder = builder,
-            request = LiveUpdateNotificationBridge.LiveUpdateRequest(
-                kind = LiveUpdateNotificationBridge.Kind.TIMER,
-                isOngoing = remaining > 0,
-                requestPromoted = remaining > 0,
-                shortCriticalText = chipText,
-                progressPercent = if (remaining > 0) progress ?: LiveUpdateSpec.computeTimerProgress(total, remaining) else null,
-            ),
-        )
-        return builder.build()
-    }
+    ): Notification = buildNotification(
+        context = this,
+        remaining = remaining,
+        total = total,
+        running = running,
+        progress = progress,
+        chipText = chipText,
+    )
 
     private fun broadcastState() {
-        sendBroadcast(
-            Intent(TimeActivityContract.ACTION_STATE_CHANGED)
-                .setPackage(packageName)
-                .putExtra(TimeActivityContract.EXTRA_KIND, TimeActivityContract.KIND_TIMER),
-        )
-        com.nexalarm.app.widget.WidgetRefreshCoordinator.refreshAll(applicationContext)
+        broadcastTimerState(this)
     }
 
     override fun onDestroy() {

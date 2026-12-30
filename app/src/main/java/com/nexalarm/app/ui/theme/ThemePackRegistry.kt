@@ -10,7 +10,8 @@ import com.nexalarm.app.R
  * external packs. Resolves any theme ID or [AppTheme] into a complete [ThemePack].
  */
 object ThemePackRegistry {
-    private val externalPacks = mutableMapOf<String, ThemePack>()
+    @Volatile
+    private var externalPacks: Map<String, ThemePack> = emptyMap()
 
     private val roundedCuteFont: FontFamily by lazy {
         FontFamily(
@@ -532,8 +533,7 @@ object ThemePackRegistry {
     }
 
     fun registerExternalPacks(packs: List<ThemePack>) {
-        externalPacks.clear()
-        packs.forEach { externalPacks[it.id] = it }
+        externalPacks = packs.associateBy { it.id }
     }
 
     fun externalPacks(): List<ThemePack> = externalPacks.values.toList()

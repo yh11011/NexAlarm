@@ -15,6 +15,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.app.ActivityCompat
@@ -37,6 +38,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private var requestedTab by mutableStateOf<String?>(null)
+    private var openAddAlarmRequestId by mutableIntStateOf(0)
     private var hasPromptedNotificationThisSession = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -54,6 +56,7 @@ class MainActivity : ComponentActivity() {
                     onFirstAlarmCreated = ::guideAlarmAccessAfterFirstAlarm,
                     onAlarmActivated = ::ensureAlarmNotificationAccess,
                     requestedTab = requestedTab,
+                    openAddAlarmRequestId = openAddAlarmRequestId,
                 )
             }
         }
@@ -65,6 +68,11 @@ class MainActivity : ComponentActivity() {
         com.nexalarm.app.util.FolderScheduleController.syncAndScheduleAsync(applicationContext)
         com.nexalarm.app.data.AiDeviceRepository.refreshPushToken(applicationContext)
         com.nexalarm.app.data.AiDeviceRepository.enqueue(applicationContext)
+        lifecycleScope.launch(Dispatchers.IO) {
+            runCatching {
+                com.nexalarm.app.util.AlarmScheduler.upgradeFallbackAlarmsIfPermitted(applicationContext)
+            }
+        }
         if (!hasPromptedNotificationThisSession && !NotificationHelper.hasNotificationPermission(this)) {
             lifecycleScope.launch(Dispatchers.IO) {
                 val hasActiveAlarm = NexAlarmDatabase.getDatabase(this@MainActivity)
@@ -145,6 +153,11 @@ class MainActivity : ComponentActivity() {
 
     private fun handleDeepLink(intent: Intent?) {
         val uri = intent?.data ?: return
+        if (DeepLinkHandler.isOpenAddAlarmEditor(uri)) {
+            openAddAlarmRequestId++
+            intent.data = null
+            return
+        }
         val deepLinkHandler = DeepLinkHandler(this)
 
         lifecycleScope.launch {

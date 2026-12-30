@@ -14,10 +14,10 @@ import com.nexalarm.app.data.model.AlarmEntity
 import com.nexalarm.app.service.TimerLiveActivityService
 import com.nexalarm.app.util.AlarmScheduler
 import com.nexalarm.app.util.FocusModeScheduler
+import com.nexalarm.app.util.FolderScheduleController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import java.util.Calendar
 
 class WidgetActionReceiver : BroadcastReceiver() {
 
@@ -77,7 +77,9 @@ class WidgetActionReceiver : BroadcastReceiver() {
         alarmDao.setEnabled(alarmId, nextEnabled, now)
 
         val updated = alarm.copy(isEnabled = nextEnabled, updatedAt = now)
-        val folder = updated.folderId?.let { folderDao.getFolderById(it) }?.takeIf { !it.isDeleted }
+        val folder = (updated.folderId?.let { folderDao.getFolderById(it) }
+            ?: updated.folderClientId?.let { folderDao.getByClientId(it) })
+            ?.takeIf { !it.isDeleted }
         val scheduler = AlarmScheduler(context)
         scheduler.schedule(
             alarm = updated,
@@ -92,26 +94,7 @@ class WidgetActionReceiver : BroadcastReceiver() {
         val folderId = intent.getLongExtra(EXTRA_FOLDER_ID, -1L)
         if (folderId <= 0L) return
 
-        val db = NexAlarmDatabase.getDatabase(context)
-        val folderDao = db.folderDao()
-        val alarmDao = db.alarmDao()
-        val folder = folderDao.getFolderById(folderId)?.takeIf { !it.isDeleted } ?: return
-
-        val now = System.currentTimeMillis()
-        val nextEnabled = !folder.isEnabled
-        folderDao.setEnabled(folderId, nextEnabled, now)
-
-        val scheduler = AlarmScheduler(context)
-        val alarmsInFolder = alarmDao.getAlarmsByFolderList(folderId)
-        alarmsInFolder.forEach { alarm ->
-            scheduler.schedule(
-                alarm = alarm,
-                folderEnabled = nextEnabled,
-                folderUpdatedAt = now,
-            )
-        }
-
-        WidgetRefreshCoordinator.refreshAllBlocking(context)
+        FolderScheduleController.toggleFolderManually(context, folderId)
     }
 
     private suspend fun handleToggleFocusMode(context: Context) {
@@ -129,7 +112,8 @@ class WidgetActionReceiver : BroadcastReceiver() {
             WidgetConfig.defaultFor(WidgetKind.TIMER_NAP)
         }
 
-        val isEnglish = SettingsManager(context).isEnglish
+        val settings = SettingsManager(context)
+        val isEnglish = settings.isEnglish
         when (config.napActionMode) {
             NapActionMode.TIMER -> {
                 val totalSec = minutes * 60
@@ -149,11 +133,12 @@ class WidgetActionReceiver : BroadcastReceiver() {
                 }
             }
             NapActionMode.ONE_TIME_ALARM -> {
-                val cal = Calendar.getInstance().apply {
-                    add(Calendar.MINUTE, minutes)
-                }
-                val hour = cal.get(Calendar.HOUR_OF_DAY)
-                val minute = cal.get(Calendar.MINUTE)
+                val timeZone = FolderScheduleController.resolveTimeZone(settings)
+                val (hour, minute) = WidgetSnapshotMath.computeNapAlarmHourMinute(
+                    nowMs = System.currentTimeMillis(),
+                    minutesFromNow = minutes,
+                    timeZone = timeZone,
+                )
                 val title = if (isEnglish) "Quick Nap (${minutes}m)" else "午休小睡 ${minutes} 分鐘"
                 val alarm = AlarmEntity(
                     hour = hour,
@@ -184,22 +169,8 @@ class WidgetActionReceiver : BroadcastReceiver() {
     }
 
     private suspend fun forwardTimerAction(context: Context, serviceAction: String) {
-        val prefs = context.getSharedPreferences("timer_state", Context.MODE_PRIVATE)
-        if (serviceAction == TimerLiveActivityService.ACTION_RESET) {
-            prefs.edit()
-                .putBoolean("isRunning", false)
-                .putBoolean("isFinished", false)
-                .putInt("remainingSec", 0)
-                .putLong("startedAt", 0L)
-                .apply()
-        }
         runCatching {
-            val serviceIntent = Intent(context, TimerLiveActivityService::class.java).setAction(serviceAction)
-            if (serviceAction == TimerLiveActivityService.ACTION_RESET) {
-                context.startService(serviceIntent)
-            } else {
-                context.startForegroundService(serviceIntent)
-            }
+            TimerLiveActivityService.dispatchAction(context, serviceAction)
         }.onFailure { error ->
             Log.w(TAG, "Unable to forward timer action $serviceAction", error)
         }

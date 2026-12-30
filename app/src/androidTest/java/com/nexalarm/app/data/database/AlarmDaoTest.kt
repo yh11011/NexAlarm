@@ -263,7 +263,7 @@ class AlarmDaoTest {
         ))
 
         // 嘗試插入相同時間的鬧鐘
-        val conflict = alarmDao.findTimeConflict(hour, minute, folderId, firstAlarmId)
+        val conflict = alarmDao.findSameTimeAlarms(hour, minute, folderId, firstAlarmId).firstOrNull()
         assertNull(conflict)  // 排除自身，不應該找到衝突
 
         // 插入第二個相同時間的鬧鐘
@@ -274,7 +274,7 @@ class AlarmDaoTest {
         ))
 
         // 現在應該能找到衝突
-        val conflict2 = alarmDao.findTimeConflict(hour, minute, folderId, secondAlarmId)
+        val conflict2 = alarmDao.findSameTimeAlarms(hour, minute, folderId, secondAlarmId).firstOrNull()
         assertNotNull(conflict2)
         assertEquals(firstAlarmId, conflict2?.id)
     }

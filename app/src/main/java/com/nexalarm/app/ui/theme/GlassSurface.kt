@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
@@ -33,6 +34,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.nexalarm.app.util.AppSettingsProvider
 import kotlin.math.PI
@@ -58,6 +62,27 @@ enum class NexBackgroundSlot {
 }
 
 /**
+ * Defers panoramic scroll progress lookup to the draw phase (Alignment.align inside PainterNode/AsyncImage)
+ * so swiping between tabs never triggers composition-phase recompositions of the root app tree.
+ */
+private class PanoramicParallaxAlignment(
+    private val parallaxFactor: Float,
+    private val scrollProgressProvider: () -> Float,
+) : Alignment {
+    override fun align(
+        size: IntSize,
+        space: IntSize,
+        layoutDirection: LayoutDirection,
+    ): IntOffset {
+        val span = parallaxFactor.coerceIn(0.2f, 1.0f)
+        val progress = scrollProgressProvider().coerceIn(0f, 1f)
+        val horizontalBias = -span + 2f * span * progress
+        return BiasAlignment(horizontalBias = horizontalBias, verticalBias = 0f)
+            .align(size, space, layoutDirection)
+    }
+}
+
+/**
  * Root app canvas driven by [LocalThemePack], supporting solid themes, Living Ambient scenes,
  * built-in illustrated/skin packs, and external local-file ThemePacks with scrim protection.
  */
@@ -65,7 +90,7 @@ enum class NexBackgroundSlot {
 fun NexBackground(
     modifier: Modifier = Modifier,
     slot: NexBackgroundSlot = NexBackgroundSlot.MAIN_LIST,
-    scrollProgress: Float = 0f,
+    scrollProgressProvider: () -> Float = { 0f },
     content: @Composable BoxScope.() -> Unit
 ) {
     val themePack = LocalThemePack.current
@@ -75,7 +100,8 @@ fun NexBackground(
     val scrimBase = bgSpec.scrimColor ?: palette.background
     val accentColor = palette.primary
     val secondaryColor = palette.secondary
-    val legacyArtStyle = AppSettingsProvider.currentThemeMutableState.value.visualSpec().artStyle
+    val currentTheme = AppSettingsProvider.currentThemeMutableState.value
+    val legacyArtStyle = remember(currentTheme) { currentTheme.visualSpec().artStyle }
 
     Box(
         modifier = modifier
@@ -139,11 +165,12 @@ fun NexBackground(
                     else -> activeBg.mainImage
                 }
                 if (imageSource != null) {
-                    val alignment = when {
-                        panActive -> {
-                            val span = activeBg.parallaxFactor.coerceIn(0.2f, 1.0f)
-                            val bias = (-span + 2f * span * scrollProgress.coerceIn(0f, 1f))
-                            BiasAlignment(horizontalBias = bias, verticalBias = 0f)
+                    val alignment: Alignment = when {
+                        panActive -> remember(activeBg.parallaxFactor, scrollProgressProvider) {
+                            PanoramicParallaxAlignment(
+                                parallaxFactor = activeBg.parallaxFactor,
+                                scrollProgressProvider = scrollProgressProvider,
+                            )
                         }
                         activeSlot == NexBackgroundSlot.GROUPS -> Alignment.TopCenter
                         isRingingSlot -> Alignment.Center
@@ -162,7 +189,7 @@ fun NexBackground(
                         if (panActive && activeBg.ambientOverlay != BackgroundAmbientOverlay.NONE) {
                             PanoramicAmbientOverlay(
                                 overlay = activeBg.ambientOverlay,
-                                scrollProgress = scrollProgress,
+                                scrollProgressProvider = scrollProgressProvider,
                                 accent = accentColor,
                                 paperColor = scrimBase,
                             )
@@ -655,7 +682,7 @@ fun Modifier.nexGlassSurface(
 @Composable
 private fun PanoramicAmbientOverlay(
     overlay: BackgroundAmbientOverlay,
-    scrollProgress: Float,
+    scrollProgressProvider: () -> Float,
     accent: Color,
     paperColor: Color,
 ) {
@@ -725,7 +752,7 @@ private fun PanoramicAmbientOverlay(
                     )
                 }
                 // Whisper-thin vertical antique-gold fold sheen reacting when sliding between screen panels
-                val panelPos = (scrollProgress.coerceIn(0f, 1f) * 3f)
+                val panelPos = (scrollProgressProvider().coerceIn(0f, 1f) * 3f)
                 val distFromSnap = abs(panelPos - kotlin.math.round(panelPos))
                 val sheenAlpha = (distFromSnap * 2f).coerceIn(0f, 1f) * 0.16f
                 if (sheenAlpha > 0.005f) {

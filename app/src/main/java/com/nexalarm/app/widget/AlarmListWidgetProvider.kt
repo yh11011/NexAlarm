@@ -15,12 +15,8 @@ import com.nexalarm.app.R
 
 class AlarmListWidgetProvider : AppWidgetProvider() {
 
-    override fun onEnabled(context: Context) {
-        WidgetRefreshCoordinator.refreshAll(context)
-    }
-
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        WidgetRefreshCoordinator.refreshAll(context)
+        WidgetRefreshCoordinator.refreshWidgets(context, WidgetKind.ALARM_LIST, appWidgetIds)
     }
 
     override fun onAppWidgetOptionsChanged(

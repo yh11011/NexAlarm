@@ -66,7 +66,8 @@ fun CalendarScreen(
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val settings = remember(context) { SettingsManager(context) }
-    val zone = remember(settings.timeZoneId) { FolderScheduleController.resolveTimeZone(settings).toZoneId() }
+    val timeZoneId = com.nexalarm.app.util.AppSettingsProvider.timeZoneIdMutableState.value
+    val zone = remember(timeZoneId) { FolderScheduleController.resolveTimeZone(settings).toZoneId() }
     val baseMonth = remember(zone) { YearMonth.now(zone) }
     val today = remember(zone) { LocalDate.now(zone) }
 

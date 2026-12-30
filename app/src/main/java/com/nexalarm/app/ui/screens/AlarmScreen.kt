@@ -22,10 +22,9 @@ import com.nexalarm.app.ui.components.NexEmptyState
 import com.nexalarm.app.ui.components.NexSectionHeader
 import com.nexalarm.app.ui.components.NexSegmentedRow
 import com.nexalarm.app.ui.components.NexTopBar
-import com.nexalarm.app.ui.components.rememberCountdownText
+import com.nexalarm.app.ui.components.rememberNextAlarmInfo
 import com.nexalarm.app.ui.components.settings.NexThemeGallerySheet
 import com.nexalarm.app.ui.theme.*
-import com.nexalarm.app.util.AlarmScheduler
 import com.nexalarm.app.util.AppSettingsProvider
 import com.nexalarm.app.util.ScheduleGroupPlanner
 import java.util.Locale
@@ -40,13 +39,13 @@ fun AlarmScreen(
 ) {
     val openMenu = LocalMenuAction.current
     val context = LocalContext.current
-    val scheduler = remember(context) { AlarmScheduler(context) }
     var selectedTab by remember { mutableIntStateOf(0) }
     var showThemeGallery by remember { mutableStateOf(false) }
     val currentTheme = AppSettingsProvider.currentThemeMutableState.value.toSupportedTheme()
     val tabs = listOf(S.single, S.repeat)
 
-    val appZone = remember(context) {
+    val timeZoneId = AppSettingsProvider.timeZoneIdMutableState.value
+    val appZone = remember(context, timeZoneId) {
         com.nexalarm.app.util.FolderScheduleController
             .resolveTimeZone(com.nexalarm.app.data.SettingsManager(context))
             .toZoneId()
@@ -76,18 +75,11 @@ fun AlarmScreen(
     val statusPartition = remember(filteredAlarms) {
         ScheduleGroupPlanner.partitionAlarmsByEnabled(filteredAlarms)
     }
-    val countdown = rememberCountdownText(filteredAlarms, folders)
+    val nextAlarmInfo = rememberNextAlarmInfo(filteredAlarms, folders)
+    val countdown = nextAlarmInfo.countdownText
     val enabledAlarms = statusPartition.active
-    val nextAlarmTimeText = remember(enabledAlarms) {
-        val now = System.currentTimeMillis()
-        val next = enabledAlarms
-            .mapNotNull { alarm ->
-                val trigger = scheduler.getNextTriggerTime(alarm)
-                if (trigger > now) alarm to trigger else null
-            }
-            .minByOrNull { it.second }
-            ?.first
-        next?.let { String.format(Locale.getDefault(), "%02d:%02d", it.hour, it.minute) }
+    val nextAlarmTimeText = nextAlarmInfo.nextAlarm?.let {
+        String.format(Locale.getDefault(), "%02d:%02d", it.hour, it.minute)
     }
 
     Column(modifier = Modifier.fillMaxSize()) {

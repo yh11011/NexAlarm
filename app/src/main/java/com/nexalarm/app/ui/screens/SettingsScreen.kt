@@ -568,15 +568,15 @@ fun SettingsScreen(
             onSelect = { tzId ->
                 selectedTimezoneId = tzId
                 settingsManager.timeZoneId = tzId
-                FocusModeScheduler.syncAndSchedule(context)
-                com.nexalarm.app.util.FolderScheduleController.syncAndScheduleAsync(context)
+                com.nexalarm.app.util.AppSettingsProvider.setTimeZoneId(tzId)
+                com.nexalarm.app.util.FolderScheduleController.rescheduleAllForTimeZoneChangeAsync(context)
                 showTimezoneDialog = false
             },
             onReset = {
                 selectedTimezoneId = null
                 settingsManager.timeZoneId = null
-                FocusModeScheduler.syncAndSchedule(context)
-                com.nexalarm.app.util.FolderScheduleController.syncAndScheduleAsync(context)
+                com.nexalarm.app.util.AppSettingsProvider.setTimeZoneId(null)
+                com.nexalarm.app.util.FolderScheduleController.rescheduleAllForTimeZoneChangeAsync(context)
                 showTimezoneDialog = false
             },
             onDismiss = { showTimezoneDialog = false }

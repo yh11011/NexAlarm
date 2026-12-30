@@ -3,16 +3,15 @@ package com.nexalarm.app
 import android.app.Activity
 import android.app.Application
 import android.os.Bundle
-import androidx.work.*
+import com.nexalarm.app.data.AiDeviceRepository
 import com.nexalarm.app.data.SettingsManager
+import com.nexalarm.app.data.SyncLifecyclePolicy
 import com.nexalarm.app.util.AppSettingsProvider
 import com.nexalarm.app.util.BillingManager
 import com.nexalarm.app.util.CrashReportingManager
 import com.nexalarm.app.util.FeatureFlags
 import com.nexalarm.app.util.NotificationHelper
-import com.nexalarm.app.worker.AlarmSyncWorker
 import com.nexalarm.app.widget.WidgetPreviewPublisher
-import java.util.concurrent.TimeUnit
 
 /**
  * Application 類別
@@ -68,7 +67,7 @@ class NexAlarmApp : Application() {
         // 建立通知頻道
         NotificationHelper.createNotificationChannels(this)
 
-        // 初始化應用設定提供者（統一管理所有設定，確保執行緒安全）
+        // 初始化應用設定提供者（統一管理所有設定，外部主題包於 IO 協程背景載入）
         AppSettingsProvider.init(this)
 
         // 初始化功能標誌
@@ -81,28 +80,18 @@ class NexAlarmApp : Application() {
         // 同步行程群組星期自動排程並註冊下一次午夜切換時間
         com.nexalarm.app.util.FolderScheduleController.syncAndScheduleAsync(this)
 
-        // Android 15+ can use generated RemoteViews in the system widget picker.
-        WidgetPreviewPublisher.publishAll(this)
+        // Android 15+ 桌面小工具預覽：於背景 IO 協程依 App versionCode + 語系去重發布
+        WidgetPreviewPublisher.publishIfNeededAsync(this)
 
-        // 排程背景同步（每 15 分鐘，Android WorkManager 最小間隔）
-        schedulePeriodicSync()
+        // 僅於已登入時排程 15 分鐘周期同步；未登入且無待反註冊時取消既有周期工作，避免冷啟動觸碰 Keystore
+        val hasAuthSession = settings.hasAuthSession()
+        val hasPendingUnregister = settings.hasPendingUnregistrations()
+        if (SyncLifecyclePolicy.shouldSchedulePeriodicSync(hasAuthSession)) {
+            AiDeviceRepository.ensurePeriodicSyncScheduled(this)
+        } else if (SyncLifecyclePolicy.shouldCancelPeriodicSync(hasAuthSession, hasPendingUnregister)) {
+            AiDeviceRepository.cancelPeriodicSync(this)
+        }
 
-        android.util.Log.d("NexAlarmApp", "Application initialized with CrashReportingManager, AppSettingsProvider, and AlarmSyncWorker")
-    }
-
-    private fun schedulePeriodicSync() {
-        val syncRequest = PeriodicWorkRequestBuilder<AlarmSyncWorker>(15, TimeUnit.MINUTES)
-            .setConstraints(
-                Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.CONNECTED)
-                    .build()
-            )
-            .build()
-
-        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
-            "alarm_sync",
-            ExistingPeriodicWorkPolicy.KEEP,
-            syncRequest
-        )
+        android.util.Log.d("NexAlarmApp", "Application initialized with CrashReportingManager and AppSettingsProvider")
     }
 }

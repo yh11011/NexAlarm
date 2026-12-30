@@ -12,12 +12,8 @@ import com.nexalarm.app.R
 
 class GroupFocusWidgetProvider : AppWidgetProvider() {
 
-    override fun onEnabled(context: Context) {
-        WidgetRefreshCoordinator.refreshAll(context)
-    }
-
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        WidgetRefreshCoordinator.refreshAll(context)
+        WidgetRefreshCoordinator.refreshWidgets(context, WidgetKind.GROUP_FOCUS, appWidgetIds)
     }
 
     override fun onAppWidgetOptionsChanged(

@@ -37,10 +37,41 @@ class StopwatchLiveActivityService : Service() {
         const val ACTION_LAP = "com.nexalarm.app.stopwatch.LAP"
         const val ACTION_RESET = "com.nexalarm.app.stopwatch.RESET"
         const val ACTION_NOTIFICATION_DISMISSED = "com.nexalarm.app.stopwatch.NOTIFICATION_DISMISSED"
+        const val EXTRA_STARTED_AS_FOREGROUND = "com.nexalarm.app.stopwatch.STARTED_AS_FOREGROUND"
         private const val NOTIFICATION_ID = 2201
 
+        fun createForegroundIntent(context: Context, action: String): Intent =
+            Intent(context, StopwatchLiveActivityService::class.java)
+                .setAction(action)
+                .putExtra(EXTRA_STARTED_AS_FOREGROUND, true)
+
         fun sync(context: Context) {
-            context.startForegroundService(Intent(context, StopwatchLiveActivityService::class.java).setAction(ACTION_SYNC))
+            val appContext = context.applicationContext
+            val prefs = appContext.getSharedPreferences("stopwatch_state", Context.MODE_PRIVATE)
+            val accumulated = prefs.getLong("accumulatedTime", 0L)
+            val startedAt = prefs.getLong("startedAt", 0L)
+            val isRunning = prefs.getBoolean("isRunning", false)
+            val elapsed = if (isRunning && startedAt > 0L) {
+                TimeActivityMath.elapsedMillis(accumulated, startedAt, System.currentTimeMillis())
+            } else {
+                accumulated
+            }
+            when (
+                LiveActivityForegroundPolicy.decideStopwatchLaunch(
+                    action = ACTION_SYNC,
+                    elapsedMillis = elapsed,
+                    isRunning = isRunning,
+                )
+            ) {
+                LiveActivityForegroundPolicy.LaunchMode.START_FOREGROUND_SERVICE -> {
+                    appContext.startForegroundService(createForegroundIntent(appContext, ACTION_SYNC))
+                }
+                LiveActivityForegroundPolicy.LaunchMode.FINISH_WITHOUT_FGS,
+                LiveActivityForegroundPolicy.LaunchMode.STOP_WITHOUT_FGS -> {
+                    NotificationManagerCompat.from(appContext).cancel(NOTIFICATION_ID)
+                    appContext.stopService(Intent(appContext, StopwatchLiveActivityService::class.java))
+                }
+            }
         }
     }
 
@@ -54,6 +85,7 @@ class StopwatchLiveActivityService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val startedAsForeground = intent?.getBooleanExtra(EXTRA_STARTED_AS_FOREGROUND, false) ?: false
         when (intent?.action) {
             ACTION_TOGGLE -> {
                 notificationDismissedByUser = false
@@ -64,11 +96,25 @@ class StopwatchLiveActivityService : Service() {
                 lap()
             }
             ACTION_RESET -> {
-                resetAndStop()
+                val handling = LiveActivityForegroundPolicy.decideStopwatchServiceHandling(
+                    action = ACTION_RESET,
+                    elapsedMillis = 0L,
+                    isRunning = false,
+                    notificationDismissedByUser = notificationDismissedByUser,
+                    startedAsForeground = startedAsForeground,
+                ) as LiveActivityForegroundPolicy.StopwatchServiceHandling.ResetAndStop
+                resetAndStop(handling.foregroundContract)
                 return START_NOT_STICKY
             }
             ACTION_NOTIFICATION_DISMISSED -> {
-                handleNotificationDismissed()
+                val handling = LiveActivityForegroundPolicy.decideStopwatchServiceHandling(
+                    action = ACTION_NOTIFICATION_DISMISSED,
+                    elapsedMillis = elapsed(),
+                    isRunning = prefs.getBoolean("isRunning", false),
+                    notificationDismissedByUser = notificationDismissedByUser,
+                    startedAsForeground = startedAsForeground,
+                ) as LiveActivityForegroundPolicy.StopwatchServiceHandling.DismissNotificationOnly
+                handleNotificationDismissed(handling.mustFulfillForegroundContractFirst)
                 return START_STICKY
             }
             ACTION_SYNC -> {
@@ -81,7 +127,7 @@ class StopwatchLiveActivityService : Service() {
                 }
             }
         }
-        refresh()
+        refresh(startedAsForeground = startedAsForeground)
         return START_STICKY
     }
 
@@ -114,7 +160,29 @@ class StopwatchLiveActivityService : Service() {
         broadcastState()
     }
 
-    private fun handleNotificationDismissed() {
+    private fun startForegroundWithNotification(notif: Notification) {
+        ServiceCompat.startForeground(
+            this,
+            NOTIFICATION_ID,
+            notif,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            } else {
+                0
+            },
+        )
+    }
+
+    private fun handleNotificationDismissed(mustFulfillForegroundContractFirst: Boolean) {
+        if (mustFulfillForegroundContractFirst) {
+            startForegroundWithNotification(
+                notification(
+                    elapsed = elapsed(),
+                    running = prefs.getBoolean("isRunning", false),
+                    chipText = null,
+                )
+            )
+        }
         notificationDismissedByUser = true
         chipTickerJob?.cancel()
         chipTickerJob = null
@@ -122,62 +190,86 @@ class StopwatchLiveActivityService : Service() {
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
     }
 
-    private fun resetAndStop() {
+    private fun resetAndStop(
+        foregroundContract: LiveActivityForegroundPolicy.ForegroundExitAction =
+            LiveActivityForegroundPolicy.ForegroundExitAction.NONE,
+    ) {
         chipTickerJob?.cancel()
         chipTickerJob = null
         lastPostedChipText = null
         notificationDismissedByUser = false
         lastObservedStartedAt = 0L
         prefs.edit().clear().apply()
+        if (foregroundContract == LiveActivityForegroundPolicy.ForegroundExitAction.START_FOREGROUND_THEN_REMOVE) {
+            startForegroundWithNotification(notification(elapsed = 0L, running = false, chipText = null))
+        }
         broadcastState()
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
     private fun isDeviceInteractive(): Boolean =
         (getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive ?: true
 
-    private fun refresh() {
+    private fun refresh(startedAsForeground: Boolean = false) {
         chipTickerJob?.cancel()
         val value = elapsed()
         val running = prefs.getBoolean("isRunning", false)
         lastObservedStartedAt = prefs.getLong("startedAt", 0L)
-        if (!running && value == 0L) {
-            notificationDismissedByUser = false
-            lastPostedChipText = null
-            stopSelf()
-            return
-        }
-        if (notificationDismissedByUser) return
 
-        val showChipWhenRunning = LiveUpdateNotificationBridge.requiresExplicitRunningChipText()
-        val chipText = LiveUpdateSpec.resolveStopwatchChipText(
-            elapsedMillis = value,
-            running = running,
-            showChipWhenRunning = showChipWhenRunning,
-        )
-        lastPostedChipText = chipText
-        val notif = notification(value, running, chipText)
-        ServiceCompat.startForeground(
-            this,
-            NOTIFICATION_ID,
-            notif,
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            } else 0,
-        )
-        LiveUpdateNotificationBridge.scheduleDiagnostics(
-            scope = scope,
-            context = this,
-            kind = LiveUpdateNotificationBridge.Kind.STOPWATCH,
-            notificationId = NOTIFICATION_ID,
-            notification = notif,
-            channelId = NotificationHelper.CHANNEL_ID_STOPWATCH,
-            shortCriticalText = chipText,
-        )
+        when (
+            val handling = LiveActivityForegroundPolicy.decideStopwatchServiceHandling(
+                action = null,
+                elapsedMillis = value,
+                isRunning = running,
+                notificationDismissedByUser = notificationDismissedByUser,
+                startedAsForeground = startedAsForeground,
+            )
+        ) {
+            is LiveActivityForegroundPolicy.StopwatchServiceHandling.StopIdle -> {
+                notificationDismissedByUser = false
+                lastPostedChipText = null
+                if (handling.foregroundContract == LiveActivityForegroundPolicy.ForegroundExitAction.START_FOREGROUND_THEN_REMOVE) {
+                    startForegroundWithNotification(notification(elapsed = 0L, running = false, chipText = null))
+                    ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                }
+                stopSelf()
+                return
+            }
+            is LiveActivityForegroundPolicy.StopwatchServiceHandling.ResetAndStop -> {
+                resetAndStop(handling.foregroundContract)
+                return
+            }
+            is LiveActivityForegroundPolicy.StopwatchServiceHandling.DismissNotificationOnly -> {
+                handleNotificationDismissed(handling.mustFulfillForegroundContractFirst)
+                return
+            }
+            is LiveActivityForegroundPolicy.StopwatchServiceHandling.RunForeground -> {
+                if (!handling.postForegroundNotification) return
+                notificationDismissedByUser = false
+                val showChipWhenRunning = LiveUpdateNotificationBridge.requiresExplicitRunningChipText()
+                val chipText = LiveUpdateSpec.resolveStopwatchChipText(
+                    elapsedMillis = value,
+                    running = running,
+                    showChipWhenRunning = showChipWhenRunning,
+                )
+                lastPostedChipText = chipText
+                val notif = notification(value, running, chipText)
+                startForegroundWithNotification(notif)
+                LiveUpdateNotificationBridge.scheduleDiagnostics(
+                    scope = scope,
+                    context = this,
+                    kind = LiveUpdateNotificationBridge.Kind.STOPWATCH,
+                    notificationId = NOTIFICATION_ID,
+                    notification = notif,
+                    channelId = NotificationHelper.CHANNEL_ID_STOPWATCH,
+                    shortCriticalText = chipText,
+                )
 
-        if (running && showChipWhenRunning) {
-            startChipTicker()
+                if (handling.startChipTicker && showChipWhenRunning) {
+                    startChipTicker()
+                }
+            }
         }
     }
 

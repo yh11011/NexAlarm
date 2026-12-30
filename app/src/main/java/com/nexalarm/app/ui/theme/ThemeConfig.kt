@@ -735,8 +735,14 @@ fun AppTheme.colors(): ThemeColors = when (toSupportedTheme()) {
     else -> error("Unsupported canonical theme")
 }
 
-/** Gets the multi-asset visual layout & art-style specification for a theme. */
-fun AppTheme.visualSpec(): ThemeVisualSpec = when (toSupportedTheme()) {
+private val visualSpecCache: Map<AppTheme, ThemeVisualSpec> by lazy {
+    AppTheme.entries.associateWith { it.computeVisualSpec() }
+}
+
+/** Gets the multi-asset visual layout & art-style specification for a theme (cached per theme). */
+fun AppTheme.visualSpec(): ThemeVisualSpec = visualSpecCache[this] ?: solidVisualSpec
+
+private fun AppTheme.computeVisualSpec(): ThemeVisualSpec = when (toSupportedTheme()) {
     AppTheme.ILLUST_GUOFENG_INK -> lightThemeSpec(
         R.drawable.theme_guofeng_ink,
         R.drawable.theme_guofeng_ink_hero,

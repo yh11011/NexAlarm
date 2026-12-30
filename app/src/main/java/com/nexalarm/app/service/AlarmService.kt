@@ -32,9 +32,10 @@ import com.nexalarm.app.data.database.NexAlarmDatabase
 import com.nexalarm.app.receiver.AlarmReceiver
 import com.nexalarm.app.ui.screens.AlarmRingingActivity
 import com.nexalarm.app.ui.theme.S
+import com.nexalarm.app.util.AlarmAudioHapticPlan
+import com.nexalarm.app.util.AlarmCoalescingPolicy
 import com.nexalarm.app.util.AlarmNotificationAction
 import com.nexalarm.app.util.AlarmPresentationPolicy
-import com.nexalarm.app.util.AlarmScheduler
 import com.nexalarm.app.util.AppSettingsProvider
 import com.nexalarm.app.util.LiveUpdateNotificationBridge
 import com.nexalarm.app.util.LiveUpdateSpec
@@ -146,7 +147,33 @@ class AlarmService : Service() {
         when (intent?.action) {
             ACTION_START_ALARM -> {
                 val newAlarmId = intent.getLongExtra(AlarmReceiver.EXTRA_ALARM_ID, -1)
-                val prevAlarmId = alarmId
+                val previousParams = if (isRinging && alarmId != -1L) {
+                    AlarmCoalescingPolicy.AlarmAudioParams(
+                        alarmId = alarmId,
+                        vibrateOnly = vibrateOnly,
+                        volume = alarmVolume,
+                        ringtoneUri = ringtoneUri,
+                    )
+                } else {
+                    null
+                }
+
+                val incomingVibrateOnly = intent.getBooleanExtra(AlarmReceiver.EXTRA_ALARM_VIBRATE_ONLY, false)
+                val incomingVolume = intent.getIntExtra(AlarmReceiver.EXTRA_ALARM_VOLUME, 80)
+                val incomingRingtoneUri = intent.getStringExtra(AlarmReceiver.EXTRA_ALARM_RINGTONE_URI).orEmpty()
+                val focusModeActive = com.nexalarm.app.util.FocusModeScheduler.syncIfNeeded(this)
+
+                val coalesceDecision = AlarmCoalescingPolicy.decideIncomingAlarm(
+                    isCurrentlyRinging = isRinging,
+                    previousAlarm = previousParams,
+                    incomingAlarm = AlarmCoalescingPolicy.AlarmAudioParams(
+                        alarmId = newAlarmId,
+                        vibrateOnly = incomingVibrateOnly,
+                        volume = incomingVolume,
+                        ringtoneUri = incomingRingtoneUri,
+                    ),
+                    focusModeActive = focusModeActive,
+                )
 
                 rawAlarmTitle = intent.getStringExtra(AlarmReceiver.EXTRA_ALARM_TITLE).orEmpty()
                 timeText = formatCurrentTime()
@@ -159,10 +186,10 @@ class AlarmService : Service() {
                     folderName = null,
                     timeText = timeText,
                 )
-                vibrateOnly = intent.getBooleanExtra(AlarmReceiver.EXTRA_ALARM_VIBRATE_ONLY, false)
+                vibrateOnly = incomingVibrateOnly
                 snoozeEnabled = intent.getBooleanExtra(AlarmReceiver.EXTRA_ALARM_SNOOZE_ENABLED, true)
-                alarmVolume = intent.getIntExtra(AlarmReceiver.EXTRA_ALARM_VOLUME, 80)
-                ringtoneUri = intent.getStringExtra(AlarmReceiver.EXTRA_ALARM_RINGTONE_URI).orEmpty()
+                alarmVolume = coalesceDecision.effectiveVolume
+                ringtoneUri = coalesceDecision.effectiveRingtoneUri
 
                 // [NexAlarmTest] 事件 4/4：ForegroundService 已啟動，鈴聲即將播放
                 android.util.Log.i(
@@ -170,31 +197,30 @@ class AlarmService : Service() {
                     "SERVICE_START|id=$newAlarmId|title=$displayLabel|ts=${System.currentTimeMillis()}"
                 )
 
-                if (isRinging && prevAlarmId != -1L && prevAlarmId != newAlarmId) {
-                    alarmId = newAlarmId
-                    publishRingingState()
-                    postForegroundNotification(reAlert = true)
-                    refreshLabelFromDatabase(newAlarmId)
-                    if (AlarmPresentationPolicy.shouldAutoLaunchFullScreen(this) && !NexAlarmApp.isRingingActivityVisible) {
-                        launchFullScreenUi()
-                    }
-                    ensureDismissSurfaceAvailable(newAlarmId)
+                if (coalesceDecision.shouldStopPreviousAudio) {
+                    stopAlarm()
+                }
+                alarmId = newAlarmId
+                publishRingingState()
+                postForegroundNotification(
+                    reAlert = coalesceDecision.isCoalescing,
+                    meetingModeActive = focusModeActive,
+                )
+                refreshLabelFromDatabase(newAlarmId)
+                if (coalesceDecision.shouldRestartAudio) {
+                    startAlarm(coalesceDecision.nextAudioPlan)
+                }
+                if (AlarmPresentationPolicy.shouldAutoLaunchFullScreen(this) && !NexAlarmApp.isRingingActivityVisible) {
+                    launchFullScreenUi()
+                }
+                ensureDismissSurfaceAvailable(newAlarmId)
+
+                coalesceDecision.displacedAlarmId?.let { displacedId ->
                     android.util.Log.d(
                         "AlarmService",
-                        "Alarm $newAlarmId arrived while ringing; coalescing. Rescheduling displaced alarm $prevAlarmId."
+                        "Alarm $newAlarmId arrived while ringing; coalescing. Processing displaced alarm $displacedId."
                     )
-                    rescheduleDisplacedAlarm(prevAlarmId)
-                } else {
-                    stopAlarm()
-                    alarmId = newAlarmId
-                    publishRingingState()
-                    postForegroundNotification(reAlert = false)
-                    refreshLabelFromDatabase(newAlarmId)
-                    startAlarm()
-                    if (AlarmPresentationPolicy.shouldAutoLaunchFullScreen(this) && !NexAlarmApp.isRingingActivityVisible) {
-                        launchFullScreenUi()
-                    }
-                    ensureDismissSurfaceAvailable(newAlarmId)
+                    rescheduleDisplacedAlarm(displacedId)
                 }
             }
             ACTION_STOP_ALARM -> {
@@ -282,13 +308,19 @@ class AlarmService : Service() {
         }
     }
 
-    private fun postForegroundNotification(reAlert: Boolean = false) {
+    private fun postForegroundNotification(
+        reAlert: Boolean = false,
+        meetingModeActive: Boolean = com.nexalarm.app.util.FocusModeScheduler.syncIfNeeded(this),
+    ) {
         val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED
         } else {
             0
         }
-        val notification = createNotification(onlyAlertOnce = false)
+        val notification = createNotification(
+            onlyAlertOnce = false,
+            meetingModeActive = meetingModeActive,
+        )
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, fgsType)
         if (reAlert) {
             notifyIfPermitted(notification)
@@ -426,18 +458,17 @@ class AlarmService : Service() {
     }
 
     /**
-     * 排程被取代的鬧鐘：所有鬧鐘都排程下一次觸發
+     * 依統一響後狀態機（AlarmCoalescingPolicy / AlarmReceiver）處理被取代的舊鬧鐘：
+     * 單次停用或軟刪、多日期推進、停用群組取消、啟用群組／重複重排並保留 folderUpdatedAt 帳本一致化。
+     * 使用獨立 IO 協程避免使用者立即關閉新鬧鐘導致 serviceScope 取消而中斷處置。
      */
     private fun rescheduleDisplacedAlarm(displacedAlarmId: Long) {
-        serviceScope?.launch {
+        val appContext = applicationContext
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
-                val db = NexAlarmDatabase.getDatabase(this@AlarmService)
-                val alarm = withContext(Dispatchers.IO) { db.alarmDao().getAlarmById(displacedAlarmId) }
-                    ?: return@launch
-                AlarmScheduler(this@AlarmService).schedule(alarm)
-                android.util.Log.d("AlarmService", "Rescheduled displaced alarm $displacedAlarmId (always keep active)")
+                AlarmReceiver.handleDisplacedAlarm(appContext, displacedAlarmId)
             } catch (e: Exception) {
-                android.util.Log.e("AlarmService", "Failed to reschedule displaced alarm $displacedAlarmId", e)
+                android.util.Log.e("AlarmService", "Failed to process displaced alarm $displacedAlarmId", e)
             }
         }
     }
@@ -447,11 +478,10 @@ class AlarmService : Service() {
      * - 會議模式啟用時完全靜音（不播放鈴聲、也不震動），僅保留視覺通知／全螢幕介面
      * - 非會議模式依單一鬧鐘設定播放鈴聲與震動
      */
-    private fun startAlarm() {
-        val focusModeActive = com.nexalarm.app.util.FocusModeScheduler.syncIfNeeded(this)
-        val plan = AlarmPresentationPolicy.resolveAudioHapticPlan(
+    private fun startAlarm(precomputedPlan: AlarmAudioHapticPlan? = null) {
+        val plan = precomputedPlan ?: AlarmPresentationPolicy.resolveAudioHapticPlan(
             vibrateOnly = vibrateOnly,
-            meetingModeActive = focusModeActive,
+            meetingModeActive = com.nexalarm.app.util.FocusModeScheduler.syncIfNeeded(this),
             ringtoneUri = ringtoneUri,
         )
 
@@ -571,9 +601,11 @@ class AlarmService : Service() {
      * - 單純點擊通知本體由 contentIntent 開啟全螢幕
      * - Android 14+ 左右滑掉通知由 deleteIntent 自動視為關閉鬧鐘
      */
-    private fun createNotification(onlyAlertOnce: Boolean = false): Notification {
+    private fun createNotification(
+        onlyAlertOnce: Boolean = false,
+        meetingModeActive: Boolean = com.nexalarm.app.util.FocusModeScheduler.syncIfNeeded(this),
+    ): Notification {
         val fullScreenPendingIntent = createFullScreenPendingIntent()
-        val meetingModeActive = com.nexalarm.app.util.FocusModeScheduler.syncIfNeeded(this)
         val contentText = if (meetingModeActive) {
             S.meetingModeActive
         } else {

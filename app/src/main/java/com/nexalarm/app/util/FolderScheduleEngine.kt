@@ -54,6 +54,17 @@ object FolderScheduleEngine {
     fun normalizeDates(dates: Collection<String>): List<String> =
         AlarmTimeCalculator.normalizeDates(dates)
 
+    /**
+     * 手動切換群組總開關時推進 updatedAt 與 autoLastEvaluatedAt，
+     * 確保當日手動覆蓋不會在同日被自動排程反殺，並於隔日 00:00 正常接手。
+     */
+    fun applyManualToggle(folder: FolderEntity, nowMillis: Long): FolderEntity =
+        folder.copy(
+            isEnabled = !folder.isEnabled,
+            updatedAt = nowMillis,
+            autoLastEvaluatedAt = nowMillis,
+        )
+
     fun isFolderActiveAt(
         activeDays: List<Int>,
         timeMillis: Long,

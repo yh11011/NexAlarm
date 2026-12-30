@@ -3,6 +3,7 @@ package com.nexalarm.app.data
 import android.content.Context
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import java.io.File
 
 /**
  * 設定管理器
@@ -21,6 +22,9 @@ class SettingsManager(context: Context) {
     private val securePrefs by lazy { getOrCreateSecurePrefs(appContext) }
 
     companion object {
+        private const val KEY_HAS_AUTH_SESSION = "has_auth_session"
+        private const val KEY_HAS_PENDING_UNREGISTER = "has_pending_unregister"
+
         @Volatile
         private var cachedSecurePrefs: android.content.SharedPreferences? = null
 
@@ -106,24 +110,72 @@ class SettingsManager(context: Context) {
         get() = prefs.getBoolean("is_first_launch", true)
         set(value) = prefs.edit().putBoolean("is_first_launch", value).apply()
 
+    // ── 非敏感登入狀態鏡像（阻斷未登入冷啟動與背景流程初始化 Android Keystore）──
+
+    private fun hasExistingSecurePrefsFile(): Boolean {
+        val dataDir = runCatching { appContext.applicationInfo?.dataDir }.getOrNull() ?: return true
+        val sharedPrefsDir = File(dataDir, "shared_prefs")
+        return File(sharedPrefsDir, "nexalarm_auth_secure.xml").exists() ||
+            File(sharedPrefsDir, "nexalarm_auth_fallback.xml").exists()
+    }
+
+    private fun ensureAuthMirrorFlagsInitialized() {
+        if (prefs.contains(KEY_HAS_AUTH_SESSION) && prefs.contains(KEY_HAS_PENDING_UNREGISTER)) {
+            return
+        }
+        val hasSession: Boolean
+        val hasPending: Boolean
+        if (cachedSecurePrefs == null && !hasExistingSecurePrefsFile()) {
+            // 全新未登入裝置：直接初始化為 false，不觸碰 Android Keystore
+            hasSession = false
+            hasPending = false
+        } else {
+            // 升級相容：既有版本可能已登入或有待反註冊佇列，僅檢查一次並寫入非敏感鏡像旗標
+            hasSession = !securePrefs.getString("auth_token", null).isNullOrBlank()
+            val queueStr = securePrefs.getString("device_unregistrations", "[]")
+            hasPending = runCatching { org.json.JSONArray(queueStr).length() > 0 }.getOrDefault(false)
+        }
+        prefs.edit()
+            .putBoolean(KEY_HAS_AUTH_SESSION, hasSession)
+            .putBoolean(KEY_HAS_PENDING_UNREGISTER, hasPending)
+            .apply()
+    }
+
+    fun hasAuthSession(): Boolean {
+        ensureAuthMirrorFlagsInitialized()
+        return prefs.getBoolean(KEY_HAS_AUTH_SESSION, false)
+    }
+
+    fun hasPendingUnregistrations(): Boolean {
+        ensureAuthMirrorFlagsInitialized()
+        return prefs.getBoolean(KEY_HAS_PENDING_UNREGISTER, false)
+    }
+
     // ── 敏感認證資料（加密儲存）──
 
     // JWT Token（AES256 加密）
     var authToken: String?
-        get() = securePrefs.getString("auth_token", null)
+        get() = if (hasAuthSession()) securePrefs.getString("auth_token", null) else null
         set(value) {
+            val hasToken = !value.isNullOrBlank()
             if (value != null) securePrefs.edit().putString("auth_token", value).apply()
             else securePrefs.edit().remove("auth_token").apply()
+            prefs.edit().putBoolean(KEY_HAS_AUTH_SESSION, hasToken).apply()
+            if (hasToken) {
+                AiDeviceRepository.ensurePeriodicSyncScheduled(appContext)
+            } else if (SyncLifecyclePolicy.shouldCancelPeriodicSync(false, hasPendingUnregistrations())) {
+                AiDeviceRepository.cancelPeriodicSync(appContext)
+            }
         }
 
     // 使用者 ID（加密）
     var authUserId: Int
-        get() = securePrefs.getInt("auth_user_id", -1)
+        get() = if (hasAuthSession()) securePrefs.getInt("auth_user_id", -1) else -1
         set(value) = securePrefs.edit().putInt("auth_user_id", value).apply()
 
     // 帳號名稱（加密）
     var authUsername: String?
-        get() = securePrefs.getString("auth_username", null)
+        get() = if (hasAuthSession()) securePrefs.getString("auth_username", null) else null
         set(value) {
             if (value != null) securePrefs.edit().putString("auth_username", value).apply()
             else securePrefs.edit().remove("auth_username").apply()
@@ -131,42 +183,73 @@ class SettingsManager(context: Context) {
 
     // 顯示名稱（加密）
     var authDisplayName: String?
-        get() = securePrefs.getString("auth_display_name", null)
+        get() = if (hasAuthSession()) securePrefs.getString("auth_display_name", null) else null
         set(value) {
             if (value != null) securePrefs.edit().putString("auth_display_name", value).apply()
             else securePrefs.edit().remove("auth_display_name").apply()
         }
 
-    suspend fun flushDeviceUnregistrations() {
-        val queue = org.json.JSONArray(securePrefs.getString("device_unregistrations", "[]"))
+    /**
+     * 送出待反註冊裝置佇列，回傳剩餘尚未成功的項目數。
+     * 若有項目因網路／429／5xx 失敗會保留並由 AlarmSyncWorker 回傳 Result.retry()。
+     */
+    suspend fun flushDeviceUnregistrations(): Int {
+        if (!hasPendingUnregistrations()) return 0
+        val queue = runCatching {
+            org.json.JSONArray(securePrefs.getString("device_unregistrations", "[]"))
+        }.getOrElse { org.json.JSONArray() }
         val remaining = org.json.JSONArray()
         for (i in 0 until queue.length()) {
             val item = queue.getJSONObject(i)
             val result = runCatching {
-                ApiClient.post("${AiDeviceRepository.BASE}/devices/${item.getString("id")}/unregister",
-                    org.json.JSONObject(), item.getString("token"))
+                ApiClient.post(
+                    "${AiDeviceRepository.BASE}/devices/${item.getString("id")}/unregister",
+                    org.json.JSONObject(),
+                    item.getString("token"),
+                )
             }.getOrNull()
-            if (result == null || result.code == 429 || result.code >= 500) remaining.put(item)
+            if (SyncLifecyclePolicy.shouldKeepUnregisterItem(result?.code)) {
+                remaining.put(item)
+            }
         }
+        val remainingCount = remaining.length()
         securePrefs.edit().putString("device_unregistrations", remaining.toString()).commit()
+        prefs.edit().putBoolean(KEY_HAS_PENDING_UNREGISTER, remainingCount > 0).commit()
+        if (SyncLifecyclePolicy.shouldCancelPeriodicSync(hasAuthSession(), remainingCount > 0)) {
+            AiDeviceRepository.cancelPeriodicSync(appContext)
+        }
+        return remainingCount
     }
 
     fun clearAuth() {
         val id = appContext.getSharedPreferences("ai_device", Context.MODE_PRIVATE).getString("device_id", null)
-        authToken?.let { token ->
-            if (id != null) {
-                val queue = org.json.JSONArray(securePrefs.getString("device_unregistrations", "[]"))
+        var hasPending = hasPendingUnregistrations()
+        if (hasAuthSession() || cachedSecurePrefs != null || hasExistingSecurePrefsFile()) {
+            val token = securePrefs.getString("auth_token", null)
+            if (!token.isNullOrBlank() && !id.isNullOrBlank()) {
+                val queue = runCatching {
+                    org.json.JSONArray(securePrefs.getString("device_unregistrations", "[]"))
+                }.getOrElse { org.json.JSONArray() }
                 queue.put(org.json.JSONObject().put("id", id).put("token", token))
                 securePrefs.edit().putString("device_unregistrations", queue.toString()).commit()
+                hasPending = true
             }
+            securePrefs.edit()
+                .remove("auth_token")
+                .remove("auth_user_id")
+                .remove("auth_username")
+                .remove("auth_display_name")
+                .commit()
         }
         appContext.getSharedPreferences("ai_device", Context.MODE_PRIVATE).edit().remove("device_id").remove("owner").commit()
-        securePrefs.edit()
-            .remove("auth_token")
-            .remove("auth_user_id")
-            .remove("auth_username")
-            .remove("auth_display_name")
+        prefs.edit()
+            .putBoolean(KEY_HAS_AUTH_SESSION, false)
+            .putBoolean(KEY_HAS_PENDING_UNREGISTER, hasPending)
             .commit()
-        AiDeviceRepository.enqueue(appContext)
+        if (hasPending) {
+            AiDeviceRepository.enqueue(appContext)
+        } else {
+            AiDeviceRepository.cancelPeriodicSync(appContext)
+        }
     }
 }

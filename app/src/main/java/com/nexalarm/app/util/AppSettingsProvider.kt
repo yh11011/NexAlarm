@@ -1,18 +1,20 @@
 package com.nexalarm.app.util
 
 import android.content.Context
+import android.util.Log
 import androidx.compose.runtime.mutableStateOf
 import com.nexalarm.app.data.SettingsManager
 import com.nexalarm.app.ui.theme.AppTheme
-import com.nexalarm.app.ui.theme.ThemePack
 import com.nexalarm.app.ui.theme.ThemePackLoader
 import com.nexalarm.app.ui.theme.ThemePackRegistry
-import com.nexalarm.app.ui.theme.colors
 import com.nexalarm.app.ui.theme.toSupportedTheme
 import com.nexalarm.app.ui.theme.toThemePack
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import com.nexalarm.app.widget.WidgetPreviewPublisher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 統一的應用設定提供者
@@ -22,21 +24,22 @@ import kotlinx.coroutines.flow.asStateFlow
  * - 在 Compose UI 層和非 Compose 背景服務層之間協調狀態
  * - 防止競態條件和狀態不一致
  *
- * 使用方式：
- * - Compose UI：使用 isDarkThemeMutableState 和 isAppEnglishMutableState（自動感應變更）
- * - 非 Compose（AlarmService/BroadcastReceiver）：使用 get/set 函式，確保讀的是最新值
- *
  * 執行緒安全性：
  * - SharedPreferences 操作在主執行緒安全（Android 框架保證）
- * - Compose 的 MutableState 自動在主執行緒上更新
- * - 背景服務透過 SettingsManager 讀取，避免全域狀態競態條件
+ * - 外部主題包磁碟掃描於背景 IO 協程執行，避免阻塞冷啟動主執行緒
+ * - Compose 的 MutableState 於主執行緒更新
  */
 object AppSettingsProvider {
+    private const val TAG = "AppSettingsProvider"
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private lateinit var appContext: Context
     private lateinit var settingsManager: SettingsManager
 
     // Compose 層使用（自動感應 UI 更新）
     val isDarkThemeMutableState = mutableStateOf(true)
     val isAppEnglishMutableState = mutableStateOf(false)
+    val timeZoneIdMutableState = mutableStateOf<String?>(null)
     val currentThemeMutableState = mutableStateOf(AppTheme.MINIMALIST)
     val currentThemePackMutableState = mutableStateOf(ThemePackRegistry.defaultPack)
 
@@ -45,8 +48,10 @@ object AppSettingsProvider {
      * 必須在應用啟動時呼叫一次（NexAlarmApp.onCreate 中）
      */
     fun init(context: Context) {
-        settingsManager = SettingsManager(context)
-        ThemePackRegistry.registerExternalPacks(ThemePackLoader.loadInstalledExternalPacks(context))
+        val resolvedContext = context.applicationContext ?: context
+        appContext = resolvedContext
+        settingsManager = SettingsManager(resolvedContext)
+
         val savedId = settingsManager.themeId
         val resolvedPack = ThemePackRegistry.resolve(savedId)
         val supportedTheme = AppTheme.fromId(savedId).toSupportedTheme()
@@ -55,6 +60,30 @@ object AppSettingsProvider {
         currentThemePackMutableState.value = resolvedPack
         isDarkThemeMutableState.value = resolvedPack.colors.isDark
         isAppEnglishMutableState.value = settingsManager.isEnglish
+        timeZoneIdMutableState.value = settingsManager.timeZoneId
+
+        // 將外部主題包的磁碟目錄與 JSON 掃描移離冷啟動主執行緒
+        ioScope.launch {
+            val loadedPacks = runCatching {
+                ThemePackLoader.loadInstalledExternalPacks(resolvedContext)
+            }.onFailure { err ->
+                Log.w(TAG, "Failed to load external theme packs on IO", err)
+            }.getOrDefault(emptyList())
+
+            ThemePackRegistry.registerExternalPacks(loadedPacks)
+            if (loadedPacks.isEmpty()) return@launch
+
+            val activeSavedId = settingsManager.themeId
+            val matchingExternal = loadedPacks.firstOrNull { it.id == activeSavedId } ?: return@launch
+            withContext(Dispatchers.Main.immediate) {
+                if (settingsManager.themeId == matchingExternal.id) {
+                    settingsManager.isDarkMode = matchingExternal.colors.isDark
+                    currentThemeMutableState.value = AppTheme.fromId(matchingExternal.id).toSupportedTheme()
+                    currentThemePackMutableState.value = matchingExternal
+                    isDarkThemeMutableState.value = matchingExternal.colors.isDark
+                }
+            }
+        }
     }
 
     /**
@@ -101,12 +130,11 @@ object AppSettingsProvider {
             settingsManager.isEnglish = isEnglish
         }
         isAppEnglishMutableState.value = isEnglish
+        if (::appContext.isInitialized) {
+            WidgetPreviewPublisher.publishIfNeededAsync(appContext)
+        }
     }
 
-    /**
-     * 同步所有設定（當需要確保與 SharedPreferences 一致時）
-     * 用於 AlarmService 或其他背景服務確保狀態同步
-     */
     /** 設定內建主題，同時更新 ThemePack、Compose State 和 SharedPreferences */
     fun setTheme(theme: AppTheme) {
         val supportedTheme = theme.toSupportedTheme()
@@ -134,6 +162,13 @@ object AppSettingsProvider {
         isDarkThemeMutableState.value = pack.colors.isDark
     }
 
+    fun setTimeZoneId(timeZoneId: String?) {
+        if (::settingsManager.isInitialized) {
+            settingsManager.timeZoneId = timeZoneId
+        }
+        timeZoneIdMutableState.value = timeZoneId
+    }
+
     fun syncFromSharedPreferences() {
         if (::settingsManager.isInitialized) {
             val savedId = settingsManager.themeId
@@ -144,6 +179,7 @@ object AppSettingsProvider {
             currentThemePackMutableState.value = pack
             isDarkThemeMutableState.value = pack.colors.isDark
             isAppEnglishMutableState.value = settingsManager.isEnglish
+            timeZoneIdMutableState.value = settingsManager.timeZoneId
         }
     }
 }

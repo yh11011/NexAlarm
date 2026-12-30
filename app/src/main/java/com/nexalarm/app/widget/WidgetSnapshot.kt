@@ -8,7 +8,10 @@ import com.nexalarm.app.data.model.FolderEntity
 import com.nexalarm.app.service.TimeActivityMath
 import com.nexalarm.app.util.AlarmScheduler
 import com.nexalarm.app.util.FocusModeScheduler
+import com.nexalarm.app.util.ScheduleGroupPlanner
+import java.util.Calendar
 import java.util.Locale
+import java.util.TimeZone
 
 data class NextAlarmSnapshot(
     val alarmId: Long,
@@ -105,6 +108,18 @@ data class WidgetDataSnapshot(
 
 object WidgetSnapshotMath {
 
+    fun computeNapAlarmHourMinute(
+        nowMs: Long,
+        minutesFromNow: Int,
+        timeZone: TimeZone,
+    ): Pair<Int, Int> {
+        val cal = Calendar.getInstance(timeZone).apply {
+            timeInMillis = nowMs
+            add(Calendar.MINUTE, minutesFromNow)
+        }
+        return cal.get(Calendar.HOUR_OF_DAY) to cal.get(Calendar.MINUTE)
+    }
+
     fun formatAlarmTime(hour: Int, minute: Int): String =
         String.format(Locale.US, "%02d:%02d", hour.coerceIn(0, 23), minute.coerceIn(0, 59))
 
@@ -170,21 +185,15 @@ object WidgetSnapshotMath {
         isEnglish: Boolean,
         triggerTimeProvider: (AlarmEntity) -> Long,
     ): NextAlarmSnapshot? {
-        val candidate = alarms
-            .asSequence()
-            .filter { !it.isDeleted && it.isEnabled }
-            .filter { alarm ->
-                val folder = alarm.folderId?.let { foldersById[it] }?.takeIf { !it.isDeleted }
-                folder?.isEnabled ?: true
-            }
-            .mapNotNull { alarm ->
-                val triggerAt = triggerTimeProvider(alarm)
-                if (triggerAt > nowMs) alarm to triggerAt else null
-            }
-            .minByOrNull { it.second }
-            ?: return null
+        val candidate = ScheduleGroupPlanner.findNextAlarm(
+            alarms = alarms,
+            groups = foldersById.values.toList(),
+            nowMs = nowMs,
+            triggerTimeProvider = triggerTimeProvider,
+        ) ?: return null
 
-        val (alarm, triggerAtMs) = candidate
+        val alarm = candidate.alarm
+        val triggerAtMs = candidate.triggerAtMs
         val defaultTitle = if (isEnglish) "Alarm" else "鬧鐘"
         return NextAlarmSnapshot(
             alarmId = alarm.id,

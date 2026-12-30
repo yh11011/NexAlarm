@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import com.nexalarm.app.data.ScheduleSyncPolicy
 import com.nexalarm.app.data.SettingsManager
 import com.nexalarm.app.data.model.AlarmEntity
 import com.nexalarm.app.receiver.AlarmReceiver
@@ -29,15 +30,21 @@ class AlarmScheduler(private val context: Context) {
     fun schedule(
         alarm: AlarmEntity,
         folderEnabled: Boolean = true,
-        folderUpdatedAt: Long = 0L
+        folderUpdatedAt: Long = 0L,
+        clearSnooze: Boolean = true,
     ): ScheduleResult {
-        val effectiveVersion = maxOf(alarm.updatedAt, folderUpdatedAt)
+        val effectiveVersion = ScheduleSyncPolicy.effectiveVersion(alarm.updatedAt, folderUpdatedAt)
         return try {
-            scheduleInternal(alarm, folderEnabled, effectiveVersion).also {
-                ledger.record(alarm, it, effectiveVersion)
+            scheduleInternal(alarm, folderEnabled, effectiveVersion, clearSnooze).also {
+                ledger.record(alarm, it, effectiveVersion, isSnooze = false)
             }
         } catch (e: Exception) {
-            ledger.record(alarm, ScheduleResult("failed", reason = "Android scheduler rejected the alarm"), effectiveVersion)
+            ledger.record(
+                alarm,
+                ScheduleResult("failed", reason = "Android scheduler rejected the alarm"),
+                effectiveVersion,
+                isSnooze = false,
+            )
             throw e
         }
     }
@@ -45,7 +52,8 @@ class AlarmScheduler(private val context: Context) {
     private fun scheduleInternal(
         alarm: AlarmEntity,
         folderEnabled: Boolean,
-        effectiveVersion: Long
+        effectiveVersion: Long,
+        clearSnooze: Boolean,
     ): ScheduleResult {
         // 如果鬧鐘未啟用或所屬群組總開關關閉，取消排程（保留個別鬧鐘 isEnabled 記憶）
         if (!alarm.isEnabled || !folderEnabled) {
@@ -61,21 +69,18 @@ class AlarmScheduler(private val context: Context) {
             return ScheduleResult("failed", reason = "Requested date/time has passed")
         }
 
-        // 建立 PendingIntent
-        val intent = Intent(context, AlarmReceiver::class.java).apply {
-            action = AlarmReceiver.ACTION_ALARM_TRIGGER
-            putExtra(AlarmReceiver.EXTRA_ALARM_ID, alarm.id)
-            putExtra(AlarmReceiver.EXTRA_ALARM_TITLE, alarm.title)
-            putExtra(AlarmReceiver.EXTRA_ALARM_VIBRATE_ONLY, alarm.vibrateOnly)
-            putExtra(AlarmReceiver.EXTRA_ALARM_SNOOZE_ENABLED, alarm.snoozeEnabled)
-            putExtra(AlarmReceiver.EXTRA_ALARM_VOLUME, alarm.volume)
-            putExtra(AlarmReceiver.EXTRA_ALARM_RINGTONE_URI, alarm.ringtoneUri)
-            putExtra(AlarmReceiver.EXTRA_FOLDER_ID, alarm.folderId ?: -1L)
+        // 常規重排且帳本即將覆寫為 isSnooze = false 時，預設清除殘留貪睡以避免編輯／遠端修改後舊貪睡照響
+        if (clearSnooze) {
+            cancelSnooze(alarm)
         }
+
+        // 建立 PendingIntent（常規排程使用 regularRequestCode，與貪睡隔離）
+        val intent = buildTriggerIntent(alarm)
+        val regularRequestCode = ScheduleSyncPolicy.regularRequestCode(alarm.id)
 
         val pendingIntent = PendingIntent.getBroadcast(
             context,
-            alarm.id.toInt(),
+            regularRequestCode,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -92,7 +97,7 @@ class AlarmScheduler(private val context: Context) {
         } else {
             // 正常路徑：使用 setAlarmClock 可 bypass Doze，是商業鬧鐘的標準做法
             val showIntent = PendingIntent.getActivity(
-                context, alarm.id.toInt(),
+                context, regularRequestCode,
                 Intent(context, com.nexalarm.app.MainActivity::class.java),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 NotificationHelper.creatorBackgroundActivityOptions()
@@ -114,7 +119,7 @@ class AlarmScheduler(private val context: Context) {
     }
 
     /**
-     * 取消鬧鐘排程
+     * 取消鬧鐘排程（同時取消常規排程與貪睡 PendingIntent，防止已關閉／停用／刪除的鬧鐘殘留貪睡）
      */
     fun cancel(
         alarm: AlarmEntity,
@@ -124,16 +129,10 @@ class AlarmScheduler(private val context: Context) {
         val intent = Intent(context, AlarmReceiver::class.java).apply {
             action = AlarmReceiver.ACTION_ALARM_TRIGGER
         }
-        val pendingIntent = PendingIntent.getBroadcast(
-            context,
-            alarm.id.toInt(),
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        alarmManager.cancel(pendingIntent)
-        pendingIntent.cancel()
-        ledger.record(alarm, ScheduleResult("cancelled", reason = reason), effectiveVersion)
+        for (requestCode in ScheduleSyncPolicy.cancelRequestCodes(alarm.id)) {
+            cancelPendingIntent(intent, requestCode)
+        }
+        ledger.record(alarm, ScheduleResult("cancelled", reason = reason), effectiveVersion, isSnooze = false)
 
         android.util.Log.d("AlarmScheduler", "Cancelled alarm ${alarm.id}")
         // [NexAlarmTest] 事件 2/4：鬧鐘已從 AlarmManager 移除
@@ -142,42 +141,28 @@ class AlarmScheduler(private val context: Context) {
     }
 
     /**
-     * 排程貪睡鬧鐘
+     * 僅取消殘留的貪睡 PendingIntent（供關閉鬧鐘後重排常規鬧鐘前清理使用）
      */
-    fun scheduleSnooze(alarm: AlarmEntity, snoozeMinutes: Int) {
-        try {
-            val trigger = scheduleSnoozeInternal(alarm, snoozeMinutes)
-            ledger.record(alarm, ScheduleResult(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) "fallback" else "scheduled", trigger))
-        } catch (e: Exception) {
-            ledger.record(alarm, ScheduleResult("failed", reason = "Android scheduler rejected snooze"))
-            throw e
+    fun cancelSnooze(alarm: AlarmEntity) {
+        val intent = Intent(context, AlarmReceiver::class.java).apply {
+            action = AlarmReceiver.ACTION_ALARM_TRIGGER
         }
+        cancelPendingIntent(intent, ScheduleSyncPolicy.snoozeRequestCode(alarm.id))
     }
 
-    private fun scheduleSnoozeInternal(alarm: AlarmEntity, snoozeMinutes: Int): Long {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
-            // 無精確權限：fallback 到非精確鬧鐘
-            val triggerFallback = System.currentTimeMillis() + snoozeMinutes * 60 * 1000L
-            val intentFallback = Intent(context, AlarmReceiver::class.java).apply {
-                action = AlarmReceiver.ACTION_ALARM_TRIGGER
-                putExtra(AlarmReceiver.EXTRA_ALARM_ID, alarm.id)
-                putExtra(AlarmReceiver.EXTRA_ALARM_TITLE, alarm.title)
-                putExtra(AlarmReceiver.EXTRA_ALARM_VIBRATE_ONLY, alarm.vibrateOnly)
-                putExtra(AlarmReceiver.EXTRA_ALARM_SNOOZE_ENABLED, alarm.snoozeEnabled)
-                putExtra(AlarmReceiver.EXTRA_ALARM_VOLUME, alarm.volume)
-                putExtra(AlarmReceiver.EXTRA_ALARM_RINGTONE_URI, alarm.ringtoneUri)
-            }
-            val piFallback = PendingIntent.getBroadcast(
-                context, alarm.id.toInt(), intentFallback,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerFallback, piFallback)
-            return triggerFallback
-        }
+    private fun cancelPendingIntent(intent: Intent, requestCode: Int) {
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        alarmManager.cancel(pendingIntent)
+        pendingIntent.cancel()
+    }
 
-        val triggerTime = System.currentTimeMillis() + snoozeMinutes * 60 * 1000L
-
-        val intent = Intent(context, AlarmReceiver::class.java).apply {
+    private fun buildTriggerIntent(alarm: AlarmEntity): Intent =
+        Intent(context, AlarmReceiver::class.java).apply {
             action = AlarmReceiver.ACTION_ALARM_TRIGGER
             putExtra(AlarmReceiver.EXTRA_ALARM_ID, alarm.id)
             putExtra(AlarmReceiver.EXTRA_ALARM_TITLE, alarm.title)
@@ -188,16 +173,59 @@ class AlarmScheduler(private val context: Context) {
             putExtra(AlarmReceiver.EXTRA_FOLDER_ID, alarm.folderId ?: -1L)
         }
 
+    /**
+     * 排程貪睡鬧鐘（使用獨立 snoozeRequestCode 並寫入統一有效版號）
+     */
+    fun scheduleSnooze(
+        alarm: AlarmEntity,
+        snoozeMinutes: Int,
+        folderUpdatedAt: Long = 0L,
+    ) {
+        val effectiveVersion = ScheduleSyncPolicy.effectiveVersion(alarm.updatedAt, folderUpdatedAt)
+        try {
+            val trigger = scheduleSnoozeInternal(alarm, snoozeMinutes)
+            val status = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
+                "fallback"
+            } else {
+                "scheduled"
+            }
+            ledger.record(
+                alarm = alarm,
+                result = ScheduleResult(status, trigger),
+                effectiveVersion = effectiveVersion,
+                isSnooze = true,
+            )
+        } catch (e: Exception) {
+            ledger.record(
+                alarm = alarm,
+                result = ScheduleResult("failed", reason = "Android scheduler rejected snooze"),
+                effectiveVersion = effectiveVersion,
+                isSnooze = true,
+            )
+            throw e
+        }
+    }
+
+    private fun scheduleSnoozeInternal(alarm: AlarmEntity, snoozeMinutes: Int): Long {
+        val triggerTime = System.currentTimeMillis() + snoozeMinutes * 60 * 1000L
+        val snoozeRequestCode = ScheduleSyncPolicy.snoozeRequestCode(alarm.id)
+        val intent = buildTriggerIntent(alarm)
         val pendingIntent = PendingIntent.getBroadcast(
             context,
-            alarm.id.toInt(),
+            snoozeRequestCode,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
+            // 無精確權限：fallback 到非精確鬧鐘
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTime, pendingIntent)
+            return triggerTime
+        }
+
         // 貪睡也用 setAlarmClock，確保 bypass Doze
         val showIntent = PendingIntent.getActivity(
-            context, alarm.id.toInt(),
+            context, snoozeRequestCode,
             Intent(context, com.nexalarm.app.MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             NotificationHelper.creatorBackgroundActivityOptions()
@@ -216,9 +244,7 @@ class AlarmScheduler(private val context: Context) {
      * 計算下次觸發時間
      */
     private fun calculateNextTriggerTime(alarm: AlarmEntity): Long {
-        val timeZone = settingsManager.timeZoneId
-            ?.let(TimeZone::getTimeZone)
-            ?: TimeZone.getDefault()
+        val timeZone = FolderScheduleController.resolveTimeZone(settingsManager)
         if (alarm.hasScheduledDates()) {
             return AlarmTimeCalculator.nextTrigger(alarm, zone = timeZone.toZoneId())
         }
@@ -235,37 +261,11 @@ class AlarmScheduler(private val context: Context) {
      */
     fun getTimeUntilText(alarm: AlarmEntity, isEnglish: Boolean = false): String {
         if (!alarm.isEnabled) return ""
-
-        val triggerTime = calculateNextTriggerTime(alarm)
-        val now = System.currentTimeMillis()
-        val diff = triggerTime - now
-
-        if (diff <= 0) return if (isEnglish) "Ringing now" else "即將響鈴"
-
-        val totalHours = (diff / (1000 * 60 * 60)).toInt()
-        val days = totalHours / 24
-        val hours = totalHours % 24
-        val minutes = ((diff % (1000 * 60 * 60)) / (1000 * 60)).toInt()
-
-        return if (isEnglish) {
-            when {
-                days > 0 && hours > 0 -> "in ${days}d ${hours}h"
-                days > 0 -> "in ${days}d"
-                hours > 0 && minutes > 0 -> "in ${hours}h ${minutes}m"
-                hours > 0 -> "in ${hours}h"
-                minutes > 0 -> "in ${minutes}m"
-                else -> "in < 1 min"
-            }
-        } else {
-            when {
-                days > 0 && hours > 0 -> "${days}天${hours}小時後"
-                days > 0 -> "${days}天後"
-                hours > 0 && minutes > 0 -> "${hours}小時${minutes}分鐘後"
-                hours > 0 -> "${hours}小時後"
-                minutes > 0 -> "${minutes}分鐘後"
-                else -> "不到1分鐘"
-            }
-        }
+        return formatTimeUntil(
+            triggerTimeMs = calculateNextTriggerTime(alarm),
+            nowMs = System.currentTimeMillis(),
+            isEnglish = isEnglish,
+        )
     }
 
     /**
@@ -280,6 +280,36 @@ class AlarmScheduler(private val context: Context) {
     }
 
     companion object {
+        fun formatTimeUntil(triggerTimeMs: Long, nowMs: Long, isEnglish: Boolean = false): String {
+            val diff = triggerTimeMs - nowMs
+            if (diff <= 0L) return if (isEnglish) "Ringing now" else "即將響鈴"
+
+            val totalHours = (diff / (1000 * 60 * 60)).toInt()
+            val days = totalHours / 24
+            val hours = totalHours % 24
+            val minutes = ((diff % (1000 * 60 * 60)) / (1000 * 60)).toInt()
+
+            return if (isEnglish) {
+                when {
+                    days > 0 && hours > 0 -> "in ${days}d ${hours}h"
+                    days > 0 -> "in ${days}d"
+                    hours > 0 && minutes > 0 -> "in ${hours}h ${minutes}m"
+                    hours > 0 -> "in ${hours}h"
+                    minutes > 0 -> "in ${minutes}m"
+                    else -> "in < 1 min"
+                }
+            } else {
+                when {
+                    days > 0 && hours > 0 -> "${days}天${hours}小時後"
+                    days > 0 -> "${days}天後"
+                    hours > 0 && minutes > 0 -> "${hours}小時${minutes}分鐘後"
+                    hours > 0 -> "${hours}小時後"
+                    minutes > 0 -> "${minutes}分鐘後"
+                    else -> "不到1分鐘"
+                }
+            }
+        }
+
         /**
          * 快捷方法：建立實例並排程
          */
@@ -297,8 +327,76 @@ class AlarmScheduler(private val context: Context) {
         /**
          * 快捷方法：建立實例並排程貪睡
          */
-        fun scheduleSnooze(context: Context, alarm: AlarmEntity, snoozeMinutes: Int) {
-            AlarmScheduler(context).scheduleSnooze(alarm, snoozeMinutes)
+        fun scheduleSnooze(
+            context: Context,
+            alarm: AlarmEntity,
+            snoozeMinutes: Int,
+            folderUpdatedAt: Long = 0L,
+        ) {
+            AlarmScheduler(context).scheduleSnooze(alarm, snoozeMinutes, folderUpdatedAt)
+        }
+
+        fun canScheduleExactAlarms(context: Context): Boolean {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            return alarmManager.canScheduleExactAlarms()
+        }
+
+        /**
+         * API 31-32 權限恢復後，將帳本中仍為 fallback 的啟用常規鬧鐘自動升級重排為精確鬧鐘。
+         */
+        suspend fun upgradeFallbackAlarmsIfPermitted(context: Context): Int {
+            val appContext = context.applicationContext ?: context
+            val canScheduleExact = canScheduleExactAlarms(appContext)
+            if (!canScheduleExact) return 0
+
+            val db = com.nexalarm.app.data.database.NexAlarmDatabase.getDatabase(appContext)
+            val alarmDao = db.alarmDao()
+            val folderDao = db.folderDao()
+            val ledger = com.nexalarm.app.data.ScheduleLedger(appContext)
+            val scheduler = AlarmScheduler(appContext)
+
+            val folders = folderDao.getAllFoldersList()
+            val foldersById = folders.associateBy { it.id }
+            val foldersByClientId = folders.associateBy { it.clientId }
+            val enabledAlarms = alarmDao.getEnabledAlarmsList()
+
+            var upgraded = 0
+            for (alarm in enabledAlarms) {
+                val folder = alarm.folderId?.let { foldersById[it] }
+                    ?: alarm.folderClientId?.let { foldersByClientId[it] }
+                val folderEnabled = folder?.isEnabled ?: true
+                val folderUpdatedAt = folder?.updatedAt ?: 0L
+                val shouldUpgrade = ScheduleSyncPolicy.shouldUpgradeFallbackAlarm(
+                    isDeleted = alarm.isDeleted,
+                    isEnabled = alarm.isEnabled,
+                    folderEnabled = folderEnabled,
+                    ledgerEntry = ledger.snapshot(alarm),
+                    canScheduleExactAlarms = true,
+                )
+                if (shouldUpgrade) {
+                    runCatching {
+                        scheduler.schedule(
+                            alarm = alarm,
+                            folderEnabled = true,
+                            folderUpdatedAt = folderUpdatedAt,
+                            clearSnooze = true,
+                        )
+                        upgraded++
+                    }.onFailure { err ->
+                        android.util.Log.w("AlarmScheduler", "Failed to upgrade fallback alarm ${alarm.id}", err)
+                    }
+                }
+            }
+
+            if (upgraded > 0) {
+                runCatching { FolderScheduleController.scheduleNextTransition(appContext) }
+                com.nexalarm.app.widget.WidgetRefreshCoordinator.refreshAllBlocking(appContext)
+                if (SettingsManager(appContext).hasAuthSession()) {
+                    com.nexalarm.app.data.AiDeviceRepository.enqueue(appContext)
+                }
+            }
+            return upgraded
         }
     }
 }

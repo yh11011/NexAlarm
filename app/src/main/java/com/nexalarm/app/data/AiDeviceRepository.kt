@@ -5,18 +5,31 @@ import android.os.Build
 import android.provider.Settings
 import androidx.work.*
 import com.google.firebase.messaging.FirebaseMessaging
+import com.nexalarm.app.util.AlarmScheduler
+import com.nexalarm.app.util.FolderScheduleController
 import com.nexalarm.app.worker.AlarmSyncWorker
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
-import java.time.ZoneId
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 object AiDeviceRepository {
     const val BASE = "https://login.nex11.me/api/v1"
+    const val ONE_TIME_WORK_NAME = "ai_alarm_sync"
+    const val PERIODIC_WORK_NAME = "alarm_sync"
     val syncMutex = Mutex()
 
     fun enqueue(context: Context) {
+        val appContext = context.applicationContext ?: context
+        val settings = SettingsManager(appContext)
+        if (!SyncLifecyclePolicy.shouldEnqueueSync(
+                hasAuthSession = settings.hasAuthSession(),
+                hasPendingUnregister = settings.hasPendingUnregistrations(),
+            )
+        ) {
+            return
+        }
         val builder = OneTimeWorkRequestBuilder<AlarmSyncWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
         // Older Android requires a foreground notification for expedited work.
@@ -24,13 +37,54 @@ object AiDeviceRepository {
             builder.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
         }
         val request = builder.build()
-        WorkManager.getInstance(context).enqueueUniqueWork("ai_alarm_sync", ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+        runCatching {
+            WorkManager.getInstance(appContext)
+                .enqueueUniqueWork(ONE_TIME_WORK_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+        }
+    }
+
+    fun ensurePeriodicSyncScheduled(context: Context) {
+        val appContext = context.applicationContext ?: context
+        val settings = SettingsManager(appContext)
+        if (!SyncLifecyclePolicy.shouldSchedulePeriodicSync(settings.hasAuthSession())) {
+            return
+        }
+        val syncRequest = PeriodicWorkRequestBuilder<AlarmSyncWorker>(15, TimeUnit.MINUTES)
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build()
+            )
+            .build()
+        runCatching {
+            WorkManager.getInstance(appContext).enqueueUniquePeriodicWork(
+                PERIODIC_WORK_NAME,
+                ExistingPeriodicWorkPolicy.KEEP,
+                syncRequest,
+            )
+        }
+    }
+
+    fun cancelPeriodicSync(context: Context) {
+        val appContext = context.applicationContext ?: context
+        runCatching {
+            WorkManager.getInstance(appContext).cancelUniqueWork(PERIODIC_WORK_NAME)
+        }
     }
 
     fun refreshPushToken(context: Context) {
-        FirebaseMessaging.getInstance().token.addOnSuccessListener {
-            context.getSharedPreferences("ai_device", Context.MODE_PRIVATE).edit().putString("fcm_token", it).apply()
-            enqueue(context)
+        val appContext = context.applicationContext ?: context
+        val settings = SettingsManager(appContext)
+        if (!SyncLifecyclePolicy.shouldRefreshPushToken(settings.hasAuthSession())) {
+            return
+        }
+        FirebaseMessaging.getInstance().token.addOnSuccessListener { newToken ->
+            val prefs = appContext.getSharedPreferences("ai_device", Context.MODE_PRIVATE)
+            val previousToken = prefs.getString("fcm_token", null)
+            if (SyncLifecyclePolicy.shouldEnqueueForFcmToken(previousToken, newToken)) {
+                prefs.edit().putString("fcm_token", newToken).apply()
+                enqueue(appContext)
+            }
         }
     }
 
@@ -60,28 +114,44 @@ object AiDeviceRepository {
         val alarms = dao.getAllAlarmsList()
         val foldersById = folderDao.getAllFoldersList().associateBy { it.id }
         val foldersByClientId = foldersById.values.associateBy { it.clientId }
+        val nowMs = System.currentTimeMillis()
+        val canScheduleExact = AlarmScheduler.canScheduleExactAlarms(context)
         for (alarm in alarms) {
             if (settings.authToken != token) return
             val folder = alarm.folderId?.let { foldersById[it] } ?: alarm.folderClientId?.let { foldersByClientId[it] }
             val folderEnabled = folder?.isEnabled ?: true
             val folderUpdatedAt = folder?.updatedAt ?: 0L
-            val effectiveVersion = maxOf(alarm.updatedAt, folderUpdatedAt)
-            // Initialize evidence for installations predating the ledger or after group toggle without resetting snooze.
-            if (ledger.current(alarm, effectiveVersion) == null) {
-                runCatching {
-                    if (alarm.isDeleted || !alarm.isEnabled || !folderEnabled) {
-                        scheduler.cancel(alarm, effectiveVersion = effectiveVersion, reason = if (!alarm.isDeleted && alarm.isEnabled && !folderEnabled) "Group disabled" else null)
-                    } else {
-                        scheduler.schedule(alarm, folderEnabled = true, folderUpdatedAt = folderUpdatedAt)
-                    }
+            val effectiveVersion = ScheduleSyncPolicy.effectiveVersion(alarm.updatedAt, folderUpdatedAt)
+            val action = ScheduleSyncPolicy.decideUploadAction(
+                isDeleted = alarm.isDeleted,
+                isEnabled = alarm.isEnabled,
+                folderEnabled = folderEnabled,
+                effectiveVersion = effectiveVersion,
+                ledgerEntry = ledger.snapshot(alarm),
+                nowMs = nowMs,
+                canScheduleExactAlarms = canScheduleExact,
+            )
+            // Initialize evidence for installations predating the ledger or after group toggle without resetting active snooze.
+            when (action) {
+                ScheduleSyncPolicy.UploadScheduleAction.CANCEL -> runCatching {
+                    scheduler.cancel(
+                        alarm,
+                        effectiveVersion = effectiveVersion,
+                        reason = if (!alarm.isDeleted && alarm.isEnabled && !folderEnabled) "Group disabled" else null,
+                    )
                 }
+                ScheduleSyncPolicy.UploadScheduleAction.SCHEDULE -> runCatching {
+                    scheduler.schedule(alarm, folderEnabled = true, folderUpdatedAt = folderUpdatedAt)
+                }
+                ScheduleSyncPolicy.UploadScheduleAction.PRESERVE_SNOOZE,
+                ScheduleSyncPolicy.UploadScheduleAction.KEEP_EXISTING -> Unit
             }
         }
         for (chunk in alarms.chunked(20)) {
             if (settings.authToken != token) return
             val reports = chunk.map { alarm ->
                 val folder = alarm.folderId?.let { foldersById[it] } ?: alarm.folderClientId?.let { foldersByClientId[it] }
-                val effectiveVersion = maxOf(alarm.updatedAt, folder?.updatedAt ?: 0L)
+                val effectiveVersion = ScheduleSyncPolicy.effectiveVersion(alarm.updatedAt, folder?.updatedAt ?: 0L)
                 ledger.report(alarm, effectiveVersion)
             }
             val body = JSONObject().put("alarms", org.json.JSONArray(reports))
@@ -93,9 +163,10 @@ object AiDeviceRepository {
     suspend fun sync(context: Context, token: String, settings: SettingsManager): Int {
         val prefs = context.getSharedPreferences("ai_device", Context.MODE_PRIVATE)
         val id = deviceId(context, settings)
+        val resolvedTzId = FolderScheduleController.resolveTimeZoneId(settings)
         val registration = JSONObject().put("device_id", id).put("name", "${Build.MANUFACTURER} ${Build.MODEL}")
             .put("fcm_token", prefs.getString("fcm_token", ""))
-            .put("timezone", ZoneId.systemDefault().id).put("capabilities", 4)
+            .put("timezone", resolvedTzId).put("capabilities", 4)
             .put("app_version", com.nexalarm.app.BuildConfig.VERSION_NAME).put("app_version_code", com.nexalarm.app.BuildConfig.VERSION_CODE)
         val registered = ApiClient.post("$BASE/devices/register", registration, token)
         // A downgraded account may still acknowledge already-queued operations.
@@ -162,7 +233,7 @@ object AiDeviceRepository {
                 applied++
                 JSONObject().put("operation_id", opId).put("version", operation.getLong("version"))
                     .put("status", result.status).put("trigger_at", result.triggerAt ?: JSONObject.NULL)
-                    .put("timezone", ZoneId.systemDefault().id).put("reason", result.reason ?: JSONObject.NULL)
+                    .put("timezone", resolvedTzId).put("reason", result.reason ?: JSONObject.NULL)
                     .also { check(prefs.edit().putString(cacheKey, it.toString()).commit()) }
             }
             val ack = ApiClient.post("$BASE/devices/$id/receipt", receipt, token)

@@ -47,11 +47,11 @@ import com.nexalarm.app.ui.components.NexToggle
 import com.nexalarm.app.ui.components.NexTopBar
 import com.nexalarm.app.ui.components.ScheduleGroupIcon
 import com.nexalarm.app.ui.components.formatRepeatDays
+import com.nexalarm.app.ui.components.rememberNextAlarmInfo
 import com.nexalarm.app.ui.components.rememberNotificationPermissionAction
 import com.nexalarm.app.ui.components.settings.NexThemeGallerySheet
 import com.nexalarm.app.ui.theme.*
 import com.nexalarm.app.util.AlarmReliabilityChecker
-import com.nexalarm.app.util.AlarmScheduler
 import com.nexalarm.app.util.AppSettingsProvider
 import com.nexalarm.app.util.ScheduleGroupPlanner
 import com.nexalarm.app.util.TestAlarmScheduler
@@ -71,19 +71,12 @@ fun HomeScreen(
 ) {
     val openMenu = LocalMenuAction.current
     val context = LocalContext.current
-    val scheduler = remember(context) { AlarmScheduler(context) }
     var showThemeGallery by remember { mutableStateOf(false) }
     val currentTheme = AppSettingsProvider.currentThemeMutableState.value.toSupportedTheme()
 
-    val enabledAlarms = remember(alarms, groups) {
-        val now = System.currentTimeMillis()
-        ScheduleGroupPlanner.activeAlarms(alarms, groups)
-            .filter { scheduler.getNextTriggerTime(it) > now }
-    }
-    val nextAlarm = remember(enabledAlarms) {
-        enabledAlarms.minByOrNull { scheduler.getNextTriggerTime(it) }
-    }
-    val timeUntil = nextAlarm?.let { scheduler.getTimeUntilText(it, isAppEnglish) } ?: ""
+    val nextAlarmInfo = rememberNextAlarmInfo(alarms, groups)
+    val nextAlarm = nextAlarmInfo.nextAlarm
+    val timeUntil = nextAlarmInfo.countdownText
 
     // Partition standalone alarms and user-created groups consistently into active / inactive
     val standalonePartition = remember(alarms, groups) {
@@ -183,7 +176,7 @@ fun HomeScreen(
                             color = TextSecondary
                         )
                         Text(
-                            text = S.homeActiveCount(enabledAlarms.size),
+                            text = S.homeActiveCount(nextAlarmInfo.activeFutureCount),
                             fontSize = 13.sp,
                             color = TextTertiary,
                             style = tabularStyle

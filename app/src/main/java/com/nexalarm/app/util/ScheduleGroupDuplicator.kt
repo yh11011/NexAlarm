@@ -21,7 +21,6 @@ object ScheduleGroupDuplicator {
             alarm.copy(
                 id = 0,
                 folderId = newFolderId,
-                isEnabled = false,
                 clientId = java.util.UUID.randomUUID().toString(),
                 createdAt = now,
                 updatedAt = now,
