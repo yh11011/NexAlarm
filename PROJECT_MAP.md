@@ -30,7 +30,7 @@ NexAlarm is a Kotlin Android alarm application for dependable one-time, recurrin
 | `app/src/test/` | JVM regression tests | Changing domain or state logic |
 | `app/src/androidTest/` | Device and reliability tests | Changing Android runtime behavior |
 | `scripts/publish_local_release.sh` | Self-hosted alarm.nex11.me release packaging | Publishing local signed APKs |
-| `promo/video/` | Remotion 4 programmatic promo video workspace (9:16 & 16:9, 30fps, 120 BPM) | Updating promo scenes, copy, or Lyria cue sheets |
+| `promo/video/` | Remotion 4 60fps 運鏡模板引擎與示範宣傳片（9:16 & 16:9, 60fps, 120 BPM，含 `promo/video/src/motion/`、`promo/video/src/templates/`、`promo/video/MOTION_TEMPLATE_GUIDE.md`） | 更新宣傳片運鏡、轉場、場景母版或套版製作新片 |
 | `promo-video/` | Remotion promo & Reels video workspace with audio/screenshot pipeline | Updating Reels or alternate promo cuts |
 
 ## Core Flow
@@ -56,11 +56,13 @@ NexAlarm is a Kotlin Android alarm application for dependable one-time, recurrin
 
 ## Verification Metadata
 
-- Last map verification: 2026-12-22.
+- Last map verification: 2026-12-30.
 - Verified from: current `README.md`, Gradle version catalog, repository guidelines, and source layout.
 - Runtime state is intentionally not claimed by this map; re-check the connected device for each device task.
 
 ## Recent Release Notes
+
+- 2026-12-30（可靠度／同步／前景服務／小工具防護與 60fps 宣傳片模板引擎）：新增純 Kotlin 策略與單元測試——`ScheduleSyncPolicy`（常規／貪睡 PendingIntent 隔離、帳本有效版號與補排決策）、`SyncLifecyclePolicy`（401 清授權、取消註冊失敗重試、未登入短路同步）、`LiveActivityForegroundPolicy`（Android 12+ 計時／碼錶前景服務啟動預檢與早退契約）、`AlarmCoalescingPolicy`（重疊鬧鐘置換與響後處置狀態機）、`WidgetRefreshPolicy`（API 35+ 預覽去重與無小工具短路刷新）；移除未使用的 `RepeatAlarmScreen.kt`、`SingleAlarmScreen.kt` 與 `AlarmSyncHelper.kt`；`promo/video/` 升級為 Remotion 4 60fps / 120 BPM 運鏡模板引擎並新增 `website/promo/index.html` 預覽頁；同步更新 `README.md` 與 `README.zh-TW.md`。
 
 - 2026-12-22（首頁啟動、條列式設定頁與啟用狀態分組；`1.2.0-beta.7` / `versionCode 83`）：預設啟動頁改為 `home`（`AppNavigation.kt`）；`SettingsScreen.kt` 重構為預設收合的分組條列式清單（鬧鐘可靠性／專注模式支援行內展開預覽、專注快速開關與獨立子頁 `settings/reliability`、`settings/focus_mode`；語言改下拉選單；同步狀態與更新支援展開檢視）；`ScheduleGroupPlanner` 新增 `standaloneAlarms`、`groupAlarms`、`partitionAlarmsByEnabled`、`partitionFoldersByEnabled`，並統一套用於 `HomeScreen`、`AlarmScreen`（單次／多次排除使用者群組鬧鐘）與 `FolderManageScreen` 的「啟用中／未啟用」分組；修正 `website/index.html` `.hero p`／`h2` 行高並簽章發佈 `NexAlarm-v1.2.0-beta.7.apk`。
 - 2026-12-22（Pro 按日期排程與月曆）：Room 升至 v12（新增 `AlarmEntity.scheduledDates` 與 `FolderEntity.autoScheduleMode`、`autoActiveDates` 及 `MIGRATION_11_12`）；實作 Pro 專屬 Google 日曆風格月曆頁（`CalendarScreen` + `CalendarSchedulePlanner` 智慧降噪）並將 Pro 底部導覽收斂為 4 格（`鬧鐘｜日曆｜行程群組｜計時`，免費版維持原貌）；鬧鐘編輯與群組自動排程支援「依星期｜指定日期」互斥切換；同步協議與 MCP 升至 `capabilities=4`（支援多日期 `dates`、31 筆批次、群組日期排班 `set_group_schedule_dates` 與歷史月保留）。

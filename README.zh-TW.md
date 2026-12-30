@@ -1,13 +1,13 @@
-<p align="center"><a href="README.md">English</a> | <b>繁體中文</b></p>
+<p align="center"><a href="README.md">中文</a> | <b>繁體中文完整版</b></p>
 
 <p align="center"><img src="website/logo-full.png" alt="NexAlarm" width="320"></p>
 
-<h3 align="center">以「可靠響鈴」為核心的 Android 鬧鐘:排程群組、週期重複、專注模式與 AI 整合</h3>
+<h3 align="center">以「可靠響鈴」為核心的 Android 鬧鐘：排程群組、週期重複、專注模式與 AI 整合</h3>
 
 <p align="center">
   <a href="https://github.com/yh11011/NexAlarm/actions/workflows/ci.yml"><img alt="Android CI" src="https://github.com/yh11011/NexAlarm/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white">
-  <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-2.1.0-7F52FF?logo=kotlin&logoColor=white">
+  <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-2.2.10-7F52FF?logo=kotlin&logoColor=white">
   <img alt="Jetpack Compose" src="https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4?logo=jetpackcompose&logoColor=white">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/License-MIT-blue.svg"></a>
 </p>
@@ -26,26 +26,27 @@
 
 NexAlarm 不只是一個鬧鐘 CRUD 範例,而是正面處理鬧鐘開發中最棘手的部分:Doze 省電模式、行程被系統終止、精確鬧鐘權限、重開機復原,以及系統無法保證準時時,對使用者誠實的降級提示。
 
-> **發佈狀態(目前版本 `1.2.0-beta.3`)**
-> 既有的 `v1.0.0-beta` 屬於歷史除錯版本,不視為已驗證的正式版。簽章發佈流程與實機驗證完成前,不提供下載按鈕。詳見 [發佈流程](docs/RELEASING.md)。
+> **發佈狀態（目前版本 `1.2.0-beta.7`，`versionCode 83`）**
+> 既有的 `v1.0.0-beta` 屬於歷史除錯版本，不視為已驗證的正式版。正式簽章 APK 須透過 [發佈流程](docs/RELEASING.md) 或 `scripts/publish_local_release.sh` 簽章與校驗後再行分發。
 
 ## 功能一覽
 
 | 類別 | 說明 |
 | --- | --- |
-| ⏰ 鬧鐘 | 單次、週期(依星期)鬧鐘;貪睡、音量、僅震動模式 |
-| 📁 排程群組 | 以群組(資料夾)整理鬧鐘,可整組啟用/停用、複製;系統群組受保護 |
-| 🎯 精確排程 | 優先使用 `setAlarmClock()`;Android 12+ 無精確權限時明確降級為 `setAndAllowWhileIdle()` 並提示 |
-| 🔁 自動復原 | 開機、App 更新、時區變更後自動重新排程 |
-| 🛡️ 可靠度檢查 | App 內檢查通知、精確鬧鐘、全螢幕、電池最佳化等狀態並給出建議 |
-| 🧘 會議 / 專注模式 | 快速設定磚(Quick Settings Tile)與專注排程,調整當日鬧鐘而不更動系統勿擾 |
-| ⏱️ 計時器 / 碼錶 | 內建計時器與碼錶,支援即時活動通知 |
-| 🧩 桌面小工具 | 桌面時鐘 Widget,多種版面模式 |
+| ⏰ 鬧鐘與日曆 | 單次、週期（依星期）與 Pro 指定日期排程（`CalendarScreen` 月曆檢視與智慧降噪）；貪睡、音量、僅震動、重疊鬧鐘置換與響後處置狀態機（`AlarmCoalescingPolicy`） |
+| 📁 排程群組 | 以群組（資料夾）整理鬧鐘，可整組啟用／停用與複製、啟用中／未啟用分組、總開關排程連動；依星期或指定日期自動排程（含響鈴前雙重防護）；系統群組受保護 |
+| 🎯 精確排程 | 優先使用 `setAlarmClock()`；Android 12+ 無精確權限時明確降級為 `setAndAllowWhileIdle()` 並提示；常規排程與貪睡 `PendingIntent` 隔離與帳本一致（`ScheduleSyncPolicy`） |
+| 🔁 自動復原 | 開機、App 更新、精準鬧鐘權限變更、時區變更後自動重新排程 |
+| 🛡️ 可靠度檢查 | 首頁啟動與預設收合的分組條列式設定頁，內建可靠度／專注模式行內預覽與獨立子頁，檢查通知、精確鬧鐘、全螢幕、電池最佳化等狀態並給出建議 |
+| 🧘 會議 / 專注模式 | 快速設定磚（Quick Settings Tile）與專注自動排程，調整當日鬧鐘而不更動系統勿擾 |
+| ⏱️ 計時器 / 碼錶與 Live Updates | 內建計時器與碼錶，支援 Android 16 Live Updates 即時活動通知（`LiveUpdateSpec` / `LiveUpdateNotificationBridge`）與 Android 12+ 前景服務早退保護（`LiveActivityForegroundPolicy`） |
+| 🧩 桌面小工具 | 可堆疊多模式桌面時鐘、翻頁時鐘、下一個鬧鐘、鬧鐘清單、群組／專注與計時／小睡卡片；支援 API 35+ 預覽去重與無小工具短路刷新（`WidgetRefreshPolicy`） |
 | 🔗 Deep Link | `nexalarm://add`、`delete`、`toggle_folder` 供自動化工具呼叫 |
-| 🤖 AI / MCP 整合 | 付費功能:雲端鬧鐘、各手機排程回報與同步診斷,見 [MCP 文件](docs/mcp/README.md) |
-| 🎨 外觀與在地化 | 繁體中文 / English、淺色 / 深色、主題包、可選時區 |
+| 🤖 AI / MCP 整合 | 付費功能：雲端鬧鐘、批次／群組／指定日期排程（`capabilities=4`）、各手機排程回報、同步診斷與生命週期防護（`SyncLifecyclePolicy`），見 [MCP 文件](docs/mcp/README.md) |
+| 🎨 外觀與在地化 | 繁體中文 / English、淺色 / 深色、主題包（「墨韻三境」三套水墨全景主題等）、可選時區 |
 | ☁️ 帳號與雲端 | 選用的帳號、雲端同步、Crashlytics、Google Play Billing |
 | ⬆️ App 內更新 | Beta 更新檢查、下載驗證與安裝確認 |
+| 🎬 宣傳片工作區 | `promo/video/` Remotion 4 60fps / 120 BPM 運鏡模板引擎與示範宣傳片（與 Gradle 建置隔離） |
 
 ## 響鈴流程
 
@@ -65,18 +66,22 @@ flowchart LR
 
 ```text
 app/src/main/java/com/nexalarm/app/
-├── data/        Room 資料庫、Repository、同步、設定、帳號
-├── ui/          Compose 畫面、元件、主題(theme)
+├── data/        Room 資料庫（schema v12）、Repository、同步與生命週期策略、設定、帳號
+├── ui/          Compose 畫面（首頁、鬧鐘、月曆、群組、計時工具、條列式設定）、元件、主題包
 ├── viewmodel/   Alarm / Folder / Timer / Stopwatch ViewModel
-├── service/     AlarmService、Meeting 磚、計時器與碼錶即時活動
-├── receiver/    AlarmReceiver、BootReceiver、FocusModeReceiver
+├── service/     AlarmService、Meeting 磚、計時器與碼錶即時活動及前景服務策略
+├── receiver/    AlarmReceiver、BootReceiver、FocusModeReceiver、FolderScheduleReceiver
 ├── worker/      WorkManager 雲端同步
-├── widget/      桌面時鐘 Widget
+├── widget/      可堆疊桌面時鐘／鬧鐘／群組／計時 Widget 與刷新策略
 ├── update/      App 內更新
-└── util/        排程器、時間計算、可靠度檢查、Deep Link、Billing
+└── util/        排程器、重疊鬧鐘狀態機、群組自動排程、Live Updates 橋接、Deep Link、Billing
+
+promo/video/     Remotion 4 60fps / 120 BPM 運鏡模板引擎與宣傳片專案（與 Gradle 隔離）
+promo-video/     Reels 與備選宣傳片工作區
+website/         官方介紹頁與宣傳片預覽頁（website/promo/）
 ```
 
-技術堆疊:Kotlin、Jetpack Compose + Material 3、MVVM、Room(schema v9)、AlarmManager、WorkManager、Firebase(選用)。細節請見 [ARCHITECTURE.md](docs/ARCHITECTURE.md) 與 [PROJECT_MAP.md](PROJECT_MAP.md)。
+技術堆疊：Kotlin 2.2.10、AGP 9.3.1、Gradle 9.7.0、Jetpack Compose + Material 3、MVVM、Room 2.8.4（schema v12，`MIGRATION_1_2` … `MIGRATION_11_12`）、AlarmManager、WorkManager、Firebase（選用）。細節請見 [ARCHITECTURE.md](docs/ARCHITECTURE.md) 與 [PROJECT_MAP.md](PROJECT_MAP.md)。
 
 ## 快速開始
 
